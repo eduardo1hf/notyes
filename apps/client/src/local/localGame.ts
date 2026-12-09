@@ -33,7 +33,7 @@ export class LocalGame {
   private alId = 0;
   history: { t: number; wealth: number }[] = [];
 
-  constructor(public playerName: string, strategy: Strategy) {
+  constructor(public playerName: string) {
     const cfg = cloneConfig(DEFAULT_CONFIG);
     cfg.world.width = cfg.world.height = 1700;
     // demonstração: semente liberada mais cedo para o jogador sentir a economia logo
@@ -57,13 +57,24 @@ export class LocalGame {
         if (!this.world.alliances.get(id)!.open) this.world.alliances.approve(id, members[0].id, m.id);
       }
     });
-    // aquece o mundo por 5 minutos simulados para já haver história
-    for (let i = 0; i < 1500; i++) this.world.step(0.2);
-    // o jogador entra depois do aquecimento, no centro do mapa
-    this.add(this.selfId, playerName, strategy, false, 0);
+  }
+
+  /** Aquece o mundo por 5 minutos simulados, em pedaços, sem travar a tela. */
+  async warm() {
+    for (let i = 0; i < 1500; i += 100) {
+      for (let j = 0; j < 100; j++) this.world.step(0.2);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  /** O jogador entra depois do aquecimento, no centro do mapa. */
+  join(strategy: Strategy) {
+    const cfg = this.world.config;
+    this.add(this.selfId, this.playerName, strategy, false, 0);
     const me = this.world.agents.get(this.selfId)!;
     me.x = me.hx = cfg.world.width / 2;
     me.y = me.hy = cfg.world.height / 2;
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ name: this.playerName, strategy })); } catch {}
   }
 
   private pickPreset() {
@@ -109,7 +120,7 @@ export class LocalGame {
       }
     }
     this.ticks++;
-    if (this.ticks % 2 === 0) this.sendSnap();
+    this.sendSnap();
     if (this.ticks % 10 === 0) this.sendSlow(this.ticks % 30 === 0);
     if (this.ticks % 150 === 0) this.history.push({ t: Date.now() / 1000, wealth: this.world.agents.get(this.selfId)!.wealth });
     if (this.ticks % 3000 === 0) this.adaptBots(); // a cada 5 min
@@ -237,7 +248,7 @@ export class LocalGame {
 }
 
 export let local: LocalGame | null = null;
-export function startLocal(name: string, strategy: Strategy) {
-  local = new LocalGame(name, strategy);
+export function startLocal(name: string) {
+  local = new LocalGame(name);
   return local;
 }

@@ -7,6 +7,9 @@ export interface Entity {
   y: number;
   dx: number; // exibido (interpolado)
   dy: number;
+  px: number; // posição exibida quando chegou o último snapshot
+  py: number;
+  t0: number;
   wealth: number;
   alliance: number;
   skin: number;
@@ -46,6 +49,9 @@ class GameStore {
     inspect: null, selectedId: null, history: [],
   };
   entities = new Map<number, Entity>();
+  /** Intervalo médio entre snapshots (ms): a interpolação percorre um snapshot nesse tempo, em velocidade constante. */
+  snapGap = 100;
+  private lastSnap = 0;
   meta = new Map<number, PublicAgentMeta>();
   sidById = new Map<string, number>();
   negQueue: NegotiationView[] = [];
@@ -83,10 +89,14 @@ class GameStore {
         break;
       case 'snap': {
         const now = performance.now();
+        if (this.lastSnap) this.snapGap += (Math.min(1000, now - this.lastSnap) - this.snapGap) * 0.2;
+        this.lastSnap = now;
         for (const [sid, x, y, wealth, alliance, skin, flags] of msg.e) {
           const e = this.entities.get(sid);
-          if (e) Object.assign(e, { x, y, wealth, alliance, skin, flags, seenAt: now });
-          else this.entities.set(sid, { sid, x, y, dx: x, dy: y, wealth, alliance, skin, flags, seenAt: now });
+          if (e) {
+            e.px = e.dx; e.py = e.dy; e.t0 = now;
+            e.x = x; e.y = y; e.wealth = wealth; e.alliance = alliance; e.skin = skin; e.flags = flags; e.seenAt = now;
+          } else this.entities.set(sid, { sid, x, y, dx: x, dy: y, px: x, py: y, t0: now, wealth, alliance, skin, flags, seenAt: now });
         }
         for (const [sid, e] of this.entities) if (now - e.seenAt > 1500) this.entities.delete(sid);
         break;

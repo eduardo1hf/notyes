@@ -297,3 +297,13 @@ input[type=checkbox], input[type=range] { accent-color: var(--blue); }
   .cond-group { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .wr { opacity: 1; } .draw { stroke-dashoffset: 0; } }
+
+/* ── escolha da estratégia ── */
+.pick { gap: 26px; }
+.pick .line { font-size: 26px; }
+.choices { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; width: min(440px, 100%); }
+.choices li { display: grid; justify-items: center; padding: 6px 0; }
+.choices button { background: none; border: none; padding: 0; font-size: 20px; color: var(--muted); transition: color .15s; }
+.choices li.on button { color: var(--text); }
+.choices .sum { font-style: italic; color: var(--muted); font-size: 15px; text-align: center; margin-top: 4px; animation: fadein .3s; }
+.pick .fine { margin: 0; }

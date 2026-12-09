@@ -63,7 +63,7 @@ export class WorldRenderer {
   private met = new Map<number, number>();
 
   async init(host: HTMLElement) {
-    await this.app.init({ resizeTo: host, background: '#0c0c0c', antialias: true, resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true });
+    await this.app.init({ resizeTo: host, background: '#0c0c0c', antialias: true, resolution: Math.min(1.5, window.devicePixelRatio || 1), autoDensity: true });
     try { await document.fonts.load(`20px ${FONT}`); await document.fonts.load(`italic 20px ${FONT}`); } catch {}
     if (this.destroyed) return;
     host.appendChild(this.app.canvas);
@@ -220,19 +220,24 @@ export class WorldRenderer {
     const k = 1 - Math.exp(-dt * 8);
     const selectedSid = store.state.selectedId ? store.sidById.get(store.state.selectedId) : undefined;
 
+    // Interpolação linear entre snapshots: movimento contínuo, sem o "anda-para" da suavização exponencial.
+    const pnow = performance.now();
+    const gap = Math.max(16, store.snapGap);
     for (const e of store.entities.values()) {
-      e.dx += (e.x - e.dx) * k;
-      e.dy += (e.y - e.dy) * k;
-      if (Math.hypot(e.x - e.dx, e.y - e.dy) > 300) {
-        e.dx = e.x;
-        e.dy = e.y;
+      const a = Math.min(1, (pnow - e.t0) / gap);
+      if (Math.abs(e.x - e.px) + Math.abs(e.y - e.py) > 300) {
+        e.px = e.dx = e.x;
+        e.py = e.dy = e.y;
+        continue;
       }
+      e.dx = e.px + (e.x - e.px) * a;
+      e.dy = e.py + (e.y - e.py) * a;
     }
     if (this.cam.follow && selfSid !== undefined) {
       const me = store.entities.get(selfSid);
       if (me) {
-        this.cam.x += (me.dx - this.cam.x) * Math.min(1, dt * 4);
-        this.cam.y += (me.dy - this.cam.y) * Math.min(1, dt * 4);
+        this.cam.x += (me.dx - this.cam.x) * Math.min(1, dt * 3);
+        this.cam.y += (me.dy - this.cam.y) * Math.min(1, dt * 3);
       }
     }
     this.worldLayer.scale.set(this.cam.zoom);

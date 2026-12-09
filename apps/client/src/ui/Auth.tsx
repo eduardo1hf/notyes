@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, setToken } from '../api';
 import { Matrix } from './Glyph';
 
-export function Auth({ onAuthed }: { onAuthed: () => void }) {
+export function Auth({ onAuthed }: { onAuthed: (fresh: boolean) => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('register');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -16,7 +16,7 @@ export function Auth({ onAuthed }: { onAuthed: () => void }) {
     try {
       const r = mode === 'login' ? await api.login(username, password) : await api.register(username, password);
       setToken(r.token);
-      onAuthed();
+      onAuthed(mode === 'register');
     } catch (err: any) {
       setError(err.message);
     } finally {

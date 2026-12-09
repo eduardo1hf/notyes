@@ -4,6 +4,7 @@ import { api, getToken, setToken, IS_LOCAL, type Me } from './api';
 import { LocalStart } from './ui/LocalStart';
 import { Auth } from './ui/Auth';
 import { Game } from './ui/Game';
+import { StrategyPick } from './ui/StrategyPick';
 
 export function App() {
   if (IS_LOCAL) return <LocalStart />;
@@ -13,6 +14,7 @@ export function App() {
 function OnlineApp() {
   const [session, setSession] = useState<{ me: Me; strategy: Strategy; token: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [needPick, setNeedPick] = useState(false);
 
   const load = async () => {
     const token = getToken();
@@ -37,6 +39,16 @@ function OnlineApp() {
   };
 
   if (loading) return <div className="splash"><span>Pacto</span></div>;
-  if (!session) return <Auth onAuthed={load} />;
+  if (!session) return <Auth onAuthed={(fresh) => { setNeedPick(fresh); load(); }} />;
+  if (needPick)
+    return (
+      <StrategyPick
+        name={session.me.username}
+        onPick={async (s) => {
+          try { const r = await api.saveStrategy(s); setSession({ ...session, strategy: r.strategy }); } catch {}
+          setNeedPick(false);
+        }}
+      />
+    );
   return <Game key={session.token} me={session.me} strategy={session.strategy} token={session.token} onLogout={logout} />;
 }
