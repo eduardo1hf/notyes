@@ -45,6 +45,7 @@ export interface WorldConfig {
   height: number;
   /** Velocidade (unidades/s). Igual para todos: riqueza não dá vantagem de movimento. */
   speed: number;
+  /** Distância máxima entre as BORDAS de dois círculos para haver encontro (eles não se sobrepõem). */
   encounterRadius: number;
   senseRadius: number;
   /** Raio do território: cada personagem circula perto de um "lar" que deriva lentamente (0 = sem território). */
@@ -86,7 +87,7 @@ export const DEFAULT_CONFIG: GameConfig = {
     width: 2000,
     height: 2000,
     speed: 60,
-    encounterRadius: 22,
+    encounterRadius: 3,
     senseRadius: 160,
     homeRadius: 260,
     homeDrift: 3,
@@ -122,7 +123,7 @@ const NUM_LIMITS: Record<string, Range> = {
   'world.width': [200, 50000],
   'world.height': [200, 50000],
   'world.speed': [1, 1000],
-  'world.encounterRadius': [2, 500],
+  'world.encounterRadius': [1, 500],
   'world.senseRadius': [0, 5000],
   'world.homeRadius': [0, 50000],
   'world.homeDrift': [0, 1000],

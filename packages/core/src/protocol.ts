@@ -80,4 +80,7 @@ export type ServerMsg =
 export type ClientMsg =
   | { type: 'view'; x: number; y: number; w: number; h: number }
   | { type: 'inspect'; id: string }
+  /** Controle manual: direção desejada (normalizada no servidor). release = voltar ao automático. */
+  | { type: 'move'; dx: number; dy: number }
+  | { type: 'release' }
   | { type: 'ping'; t: number };

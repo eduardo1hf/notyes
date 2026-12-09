@@ -47,6 +47,11 @@ export interface Strategy {
   name: string;
   rules: Rule[];
   otherwise: Action;
+  /**
+   * Opcional: script Python (até 100 linhas) com uma função decidir(eu, outro, memoria).
+   * Roda só no navegador (modo demonstração). Se falhar ou demorar, vale "otherwise".
+   */
+  python?: string;
 }
 
 export function isBlock(x: Action | RuleBlock): x is RuleBlock {

@@ -7,6 +7,7 @@ import {
   AllianceError, DEFAULT_CONFIG, FLAG_BOT, FLAG_COOLDOWN, FLAG_SELF, PRESETS, World, cloneConfig, createRng, presetById, validateStrategy,
   pickName, type ClientMsg, type MyNegotiation, type NegotiationEvent, type ServerMsg, type Strategy,
 } from '@pacto/core';
+import { clearPython, compilePython, decidePython, pythonActive } from './python';
 
 const COLORS = [0xf2a541, 0x6c8cff, 0x4cc9a0, 0xe86a92, 0xa77bf3, 0x5bc0eb, 0xf25f5c, 0x9bc53d];
 const WEIGHTS: Record<string, number> = {
@@ -75,6 +76,14 @@ export class LocalGame {
     me.x = me.hx = cfg.world.width / 2;
     me.y = me.hy = cfg.world.height / 2;
     try { localStorage.setItem(STORE_KEY, JSON.stringify({ name: this.playerName, strategy })); } catch {}
+    this.world.externalDecide = (a, ctx) => (a.id === this.selfId && a.strategy.python ? decidePython(ctx) : null);
+    this.syncPython(strategy);
+  }
+
+  /** Compila o Python da estratégia, se houver (enquanto não compila, vale a regra reserva). */
+  private syncPython(s: Strategy) {
+    if (!s.python) return clearPython();
+    if (!pythonActive(s.python)) compilePython(s.python).catch(() => {});
   }
 
   private pickPreset() {
@@ -187,6 +196,8 @@ export class LocalGame {
   }
 
   onClientMsg(m: ClientMsg) {
+    if (m.type === 'move') return this.world.steer(this.selfId, m.dx, m.dy);
+    if (m.type === 'release') return this.world.release(this.selfId);
     if (m.type !== 'inspect') return;
     const a = this.world.agents.get(m.id);
     if (!a) return;
@@ -200,6 +211,7 @@ export class LocalGame {
   setStrategy(raw: unknown): Strategy {
     const s = validateStrategy(raw);
     this.world.agents.get(this.selfId)!.strategy = s;
+    this.syncPython(s);
     try { localStorage.setItem(STORE_KEY, JSON.stringify({ name: this.playerName, strategy: s })); } catch {}
     return s;
   }

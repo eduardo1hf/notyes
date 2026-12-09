@@ -4,6 +4,8 @@ import { LocalGame, startLocal } from '../local/localGame';
 import { Game } from './Game';
 import { Matrix } from './Glyph';
 import { StrategyPick } from './StrategyPick';
+import { StrategyEditor } from './StrategyEditor';
+import { presetById } from '@pacto/core';
 
 /** Modo demonstração: nome, depois estratégia, depois o mundo. */
 export function LocalStart() {
@@ -21,6 +23,7 @@ export function LocalStart() {
     g.warm().then(() => setGame((cur) => (cur && cur.g === g ? { ...cur, ready: true } : cur)));
   };
   const [pending, setPending] = useState<Strategy | null>(null);
+  const [writing, setWriting] = useState(false);
   const pick = (s: Strategy) => {
     if (!game) return;
     if (!game.ready) return setPending(s); // entra assim que o mundo terminar de aquecer
@@ -35,7 +38,20 @@ export function LocalStart() {
     const me = { id: game.g.selfId, username: game.name, isAdmin: false, sid: 1, wealth: 10, rank: null, seedLocked: true, allianceId: null, createdAt: Date.now() };
     return <Game key={game.key} me={me} strategy={game.g.world.agents.get(game.g.selfId)!.strategy} token="local" onLogout={() => { setGame(null); setStep('name'); }} />;
   }
-  if (step === 'pick' && game) return <StrategyPick name={game.name} custom={saved?.strategy} ready={game.ready || !pending} onPick={pick} />;
+  if (step === 'pick' && game)
+    return (
+      <>
+        <StrategyPick name={game.name} custom={saved?.strategy} ready={game.ready || !pending} onPick={pick} onCustom={() => setWriting(true)} paused={writing} />
+        {writing && (
+          <StrategyEditor
+            initial={saved?.strategy ?? { ...presetById('tit-for-tat')!.strategy, name: `Estratégia de ${game.name}` }}
+            apply={async (s) => s}
+            onClose={() => setWriting(false)}
+            onSaved={(s) => { setWriting(false); pick(s); }}
+          />
+        )}
+      </>
+    );
   return (
     <div className="scene">
       <div className="mark">Pacto</div>

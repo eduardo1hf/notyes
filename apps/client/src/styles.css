@@ -120,7 +120,7 @@ em, i { font-style: italic; }
 .game { position: relative; height: 100%; width: 100%; overflow: hidden; background: var(--bg); }
 .world { position: absolute; inset: 0; touch-action: none; }
 .world canvas { display: block; }
-.menu { position: absolute; top: 18px; right: 24px; display: flex; gap: 22px; z-index: 5; }
+.menu { position: absolute; top: 18px; left: 24px; display: flex; gap: 22px; z-index: 5; }
 .menu button { background: none; border: none; padding: 2px 0; color: var(--muted); font-size: 16px; font-style: italic; transition: color .2s; }
 .menu button:hover, .menu button:focus-visible { color: var(--text); outline: none; }
 .wealth { position: absolute; left: 28px; bottom: 20px; font-size: 64px; line-height: 1; color: var(--yellow); pointer-events: none; transition: color .4s; }
@@ -147,6 +147,13 @@ em, i { font-style: italic; }
 .bar-row.me .track i { background: rgba(88, 196, 221, .18); border-color: var(--blue); }
 .bar-row .v { text-align: right; color: var(--yellow); }
 .gap { color: var(--muted); padding-left: 34px; line-height: 1; }
+.lb { position: absolute; top: 16px; right: 22px; list-style: none; margin: 0; padding: 0; z-index: 5; font-size: 15px; min-width: 170px; }
+.lb li { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: baseline; padding: 1px 0; cursor: pointer; color: var(--muted); }
+.lb li:hover .name { color: var(--text); }
+.lb .n { font-style: italic; text-align: right; opacity: .7; }
+.lb .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+.lb .v { color: var(--yellow); opacity: .85; text-align: right; }
+.lb li.me, .lb li.me .name { color: var(--blue); }
 .neg-list, .rank-list, .members, .alliance-list { list-style: none; padding: 0; margin: 0; }
 @keyframes fadein { from { opacity: 0; } }
 .alliances h4 { margin: 0 0 6px; font-weight: 400; font-size: 19px; }
@@ -280,7 +287,9 @@ input[type=checkbox], input[type=range] { accent-color: var(--blue); }
 @media (max-width: 800px) {
   .mark { top: 16px; left: 18px; }
   .scene-inner { gap: 22px; }
-  .menu { top: 14px; right: 16px; gap: 16px; }
+  .menu { top: 14px; left: 16px; gap: 14px; }
+  .lb { top: 44px; left: 16px; right: auto; font-size: 13px; min-width: 0; }
+  .lb li:nth-child(n+6):not(.me) { display: none; }
   .menu button { font-size: 15px; }
   .wealth { left: 18px; bottom: 16px; font-size: 48px; }
   .note { bottom: 84px; max-width: 86vw; width: auto; }
@@ -307,3 +316,82 @@ input[type=checkbox], input[type=range] { accent-color: var(--blue); }
 .choices li.on button { color: var(--text); }
 .choices .sum { font-style: italic; color: var(--muted); font-size: 15px; text-align: center; margin-top: 4px; animation: fadein .3s; }
 .pick .fine { margin: 0; }
+
+/* ── editor de estratégia: uma cena, regras como frases ── */
+.ed-stage { place-items: start center; padding: 56px 24px 24px; }
+.ed { width: min(880px, 100%); display: grid; gap: 18px; }
+.ed-name { background: transparent; border: none; border-bottom: 1px solid transparent; font-size: 32px; padding: 2px 0; width: 100%; }
+.ed-name:hover { border-bottom-color: var(--line-2); }
+.ed-name:focus { outline: none; border-bottom-color: var(--text); }
+.ed .switch { margin-bottom: 4px; }
+.ed-body { min-height: 300px; }
+.ed-hint { color: var(--muted); font-style: italic; margin: 0 0 14px; font-size: 15px; }
+.ed-foot { display: flex; align-items: baseline; gap: 26px; justify-content: flex-end; padding-top: 10px; }
+.ed-foot .err { margin-right: auto; color: var(--defect); font-style: italic; font-size: 15px; }
+.ed-foot .busy { color: var(--muted); }
+.go:disabled { opacity: .35; cursor: not-allowed; }
+.rules { list-style: none; margin: 0; padding: 0; }
+.rules .rules { margin: 4px 0 6px 34px; padding-left: 14px; border-left: 1px solid var(--line-2); }
+.rule { padding: 6px 0; }
+.rule.off > .line { opacity: .35; }
+.rule .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 18px; }
+.rule .n { width: 20px; text-align: right; color: var(--muted); font-style: italic; font-size: 15px; }
+.rule .kw { font-style: italic; color: var(--muted); }
+.rule .arrow { color: var(--muted); }
+.rule .tools, .cond-tools { display: inline-flex; gap: 10px; opacity: 0; transition: opacity .15s; margin-left: 6px; }
+.rule .line:hover > .tools, .cond-simple:hover > .cond-tools, .rule .line:focus-within > .tools { opacity: 1; }
+@media (hover: none) { .rule .tools, .cond-tools { opacity: .7; } }
+.tool { background: none; border: none; padding: 0 2px; color: var(--muted); font-style: italic; font-size: 15px; }
+.tool:hover { color: var(--text); }
+.tool:disabled { opacity: .3; }
+.rules .add button { background: none; border: none; padding: 8px 0 0 30px; color: var(--muted); font-style: italic; font-size: 16px; }
+.rules .add button:hover { color: var(--text); }
+.mw { background: none; border: none; padding: 0; font-size: inherit; font-style: italic; border-bottom: 1px dotted currentColor; }
+.mw.cooperate { color: var(--coop); } .mw.defect { color: var(--defect); } .mw.refuse { color: var(--refuse); }
+.act { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+.act > .tool { opacity: 0; }
+.rule .line:hover .act > .tool, .py-foot .act > .tool { opacity: 1; }
+.num { width: 3.6em; background: transparent; border: none; border-bottom: 1px dotted var(--line-2); padding: 0 2px; color: var(--yellow); text-align: center; font-size: inherit; -moz-appearance: textfield; }
+.num::-webkit-inner-spin-button, .num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.num:focus { outline: none; border-bottom-color: var(--yellow); }
+.cond-simple { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 0; }
+.chip-select { appearance: none; -webkit-appearance: none; background: transparent; border: none; border-bottom: 1px dotted var(--line-2); border-radius: 0; padding: 0 2px; color: var(--text); font-size: inherit; cursor: pointer; }
+.chip-select.main { color: var(--text); font-size: inherit; }
+.chip-select:focus { outline: none; border-bottom-color: var(--text); }
+.chip-select option, .chip-select optgroup { background: var(--bg); color: var(--text); }
+.cond-group { display: inline-grid; gap: 4px; margin: 0; padding: 2px 0 2px 12px; border-left: 1px solid var(--line-2); }
+.cond-group.or { border-left-color: var(--line-2); }
+.cond-group-head { display: flex; gap: 10px; align-items: baseline; }
+.logic { background: none; border: none; padding: 0; color: var(--muted); font-style: italic; font-size: 14px; }
+.logic.on { color: var(--text); border-bottom: 1px solid var(--text); }
+.logic.not { color: var(--text); font-style: italic; font-size: inherit; }
+.logic-word { font-style: italic; color: var(--muted); font-size: 15px; margin-right: 6px; }
+.cond-not { display: inline-flex; gap: 6px; align-items: baseline; padding: 0; }
+.add-cond { justify-self: start; }
+.choices.left li { justify-items: start; }
+.choices.left .sum { text-align: left; }
+.choices.left button { color: var(--text); }
+.choices.left button:hover { color: var(--blue); }
+.py textarea { width: 100%; min-height: 360px; background: #111; color: var(--text); border: none; border-left: 1px solid var(--line-2); padding: 12px 14px; font: 14px/1.55 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; resize: vertical; tab-size: 4; }
+.py textarea:focus { outline: none; border-left-color: var(--text); }
+.py-foot { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline; color: var(--muted); font-style: italic; font-size: 15px; padding-top: 8px; }
+.py-foot .bad { color: var(--defect); }
+.py-foot .tool { margin-left: auto; }
+.duels { display: grid; gap: 4px; margin-bottom: 22px; }
+.duel { display: grid; grid-template-columns: 180px 40px 40px 1fr; gap: 12px; align-items: baseline; font-size: 16px; }
+.duel .v { text-align: right; }
+.duel .them { color: var(--muted); }
+.duel .seq { letter-spacing: .08em; font-size: 15px; }
+@media (max-width: 800px) {
+  .ed-stage { padding: 48px 16px 16px; }
+  .ed-name { font-size: 24px; }
+  .rule .line { font-size: 16px; }
+  .rules .rules { margin-left: 12px; }
+  .duel { grid-template-columns: 1fr 36px 36px; }
+}
+.choices li.write button { font-style: italic; }
+.ed-stage { background: var(--bg); }
+.chip-select { field-sizing: content; }
+.cond-tools { display: none; }
+.cond-simple:hover > .cond-tools, .cond-simple:focus-within > .cond-tools { display: inline-flex; opacity: 1; }
+@media (hover: none) { .cond-tools { display: inline-flex; } }

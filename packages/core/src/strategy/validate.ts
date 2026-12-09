@@ -1,6 +1,6 @@
 import type { Action, Condition, Rule, RuleBlock, Strategy } from './types';
 
-export const STRATEGY_LIMITS = { maxDepth: 6, maxNodes: 120, maxRulesPerBlock: 30, maxNameLen: 40, maxLabelLen: 60 };
+export const STRATEGY_LIMITS = { maxDepth: 6, maxNodes: 120, maxRulesPerBlock: 30, maxNameLen: 40, maxLabelLen: 60, maxPythonLines: 100, maxPythonChars: 8000 };
 
 const MOVES = new Set(['cooperate', 'defect', 'refuse']);
 const SIMPLE = new Set(['cooperate', 'defect']);
@@ -141,11 +141,20 @@ export function validateStrategy(input: unknown): Strategy {
   };
 
   const root = obj(input, 'estratégia');
-  allowKeys(root, ['name', 'rules', 'otherwise'], 'estratégia');
+  allowKeys(root, ['name', 'rules', 'otherwise', 'python'], 'estratégia');
   const name = typeof root.name === 'string' ? root.name.trim().slice(0, STRATEGY_LIMITS.maxNameLen) : '';
-  return {
+  const out: Strategy = {
     name: name || 'Sem nome',
     rules: rules(root.rules ?? [], 0, 'regras'),
     otherwise: action(root.otherwise ?? { do: 'cooperate' }, 'senão'),
   };
+  if (root.python !== undefined) {
+    if (typeof root.python !== 'string') throw new StrategyError('python: texto esperado');
+    const code = root.python.replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+    if (code.length > STRATEGY_LIMITS.maxPythonChars) throw new StrategyError(`Script grande demais (máx. ${STRATEGY_LIMITS.maxPythonChars} caracteres)`);
+    if (code.split('\n').length > STRATEGY_LIMITS.maxPythonLines) throw new StrategyError(`Script com mais de ${STRATEGY_LIMITS.maxPythonLines} linhas`);
+    if (!/^def\s+decidir\s*\(/m.test(code)) throw new StrategyError('O script precisa definir a função decidir(eu, outro, memoria)');
+    out.python = code;
+  }
+  return out;
 }

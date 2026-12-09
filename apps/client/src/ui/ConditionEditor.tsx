@@ -24,24 +24,14 @@ function ParamInput({ spec, value, onChange }: { spec: ParamSpec; value: any; on
         </select>
       );
     case 'prob':
-      return (
-        <span className="param-range">
-          <input type="range" min={0} max={100} value={Math.round(value * 100)} onChange={(e) => onChange(Number(e.target.value) / 100)} />
-          <b>{Math.round(value * 100)}</b>
-        </span>
-      );
+      return <input type="number" className="num" min={0} max={100} value={Math.round(value * 100)} onChange={(e) => onChange(Math.min(100, Math.max(0, Number(e.target.value) || 0)) / 100)} />;
     case 'percent':
-      return (
-        <span className="param-range">
-          <input type="range" min={0} max={100} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-          <b>{value}</b>
-        </span>
-      );
+      return <input type="number" className="num" min={0} max={100} value={value} onChange={(e) => onChange(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} />;
     default:
       return (
         <input
           type="number"
-          className="chip-number"
+          className="num"
           value={value}
           min={spec.min}
           max={spec.max}
@@ -66,13 +56,13 @@ export function ConditionEditor({ cond, onChange, onRemove, depth = 0 }: Props) 
     return (
       <div className={`cond-group ${cond.type}`}>
         <div className="cond-group-head">
-          <button className={`logic ${cond.type === 'and' ? 'on' : ''}`} onClick={() => onChange({ type: 'and', all: list })} title="Todas as condições precisam ser verdadeiras">E (todas)</button>
-          <button className={`logic ${cond.type === 'or' ? 'on' : ''}`} onClick={() => onChange({ type: 'or', any: list })} title="Basta uma condição ser verdadeira">OU (qualquer)</button>
-          {onRemove && <button className="icon-btn" onClick={onRemove} title="Remover grupo">×</button>}
+          <button className={`logic ${cond.type === 'and' ? 'on' : ''}`} onClick={() => onChange({ type: 'and', all: list })} title="Todas as condições precisam ser verdadeiras">todas</button>
+          <button className={`logic ${cond.type === 'or' ? 'on' : ''}`} onClick={() => onChange({ type: 'or', any: list })} title="Basta uma condição ser verdadeira">qualquer uma</button>
+          {onRemove && <button className="tool" onClick={onRemove} title="Remover grupo">×</button>}
         </div>
         {list.map((c, i) => (
           <div key={i} className="cond-group-item">
-            {i > 0 && <span className="logic-word">{cond.type === 'and' ? 'E' : 'OU'}</span>}
+            {i > 0 && <span className="logic-word">{cond.type === 'and' ? 'e' : 'ou'}</span>}
             <ConditionEditor
               cond={c}
               depth={depth + 1}
@@ -82,7 +72,7 @@ export function ConditionEditor({ cond, onChange, onRemove, depth = 0 }: Props) 
           </div>
         ))}
         {list.length < 10 && (
-          <button className="add-cond" onClick={() => setList([...list, { type: 'neverMet' }])}>+ condição</button>
+          <button className="tool add-cond" onClick={() => setList([...list, { type: 'neverMet' }])}>+ condição</button>
         )}
       </div>
     );
@@ -90,7 +80,7 @@ export function ConditionEditor({ cond, onChange, onRemove, depth = 0 }: Props) 
   if (cond.type === 'not') {
     return (
       <div className="cond-not">
-        <button className="logic on not" onClick={() => onChange(cond.cond)} title="Tirar o NÃO">NÃO</button>
+        <button className="logic not" onClick={() => onChange(cond.cond)} title="Tirar o não">não</button>
         <ConditionEditor cond={cond.cond} depth={depth + 1} onChange={(c) => onChange({ type: 'not', cond: c })} onRemove={onRemove} />
       </div>
     );
@@ -120,12 +110,12 @@ export function ConditionEditor({ cond, onChange, onRemove, depth = 0 }: Props) 
       ))}
       {depth < 4 && (
         <span className="cond-tools">
-          <button className="mini" onClick={() => onChange({ type: 'and', all: [cond, { type: 'allied' }] })} title="Adicionar outra condição que também precisa ser verdadeira">+E</button>
-          <button className="mini" onClick={() => onChange({ type: 'or', any: [cond, { type: 'allied' }] })} title="Adicionar uma alternativa">+OU</button>
-          <button className="mini" onClick={() => onChange({ type: 'not', cond })} title="Inverter a condição">NÃO</button>
+          <button className="tool" onClick={() => onChange({ type: 'and', all: [cond, { type: 'allied' }] })} title="Adicionar outra condição que também precisa ser verdadeira">e</button>
+          <button className="tool" onClick={() => onChange({ type: 'or', any: [cond, { type: 'allied' }] })} title="Adicionar uma alternativa">ou</button>
+          <button className="tool" onClick={() => onChange({ type: 'not', cond })} title="Inverter a condição">não</button>
         </span>
       )}
-      {onRemove && <button className="icon-btn" onClick={onRemove} title="Remover">×</button>}
+      {onRemove && <button className="tool" onClick={onRemove} title="Remover">×</button>}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AllianceStore, DEFAULT_CONFIG, World, cloneConfig, presetById } from '../src';
+import { AllianceStore, DEFAULT_CONFIG, World, agentRadius, cloneConfig, presetById } from '../src';
 
 const S = (id: string) => presetById(id)!.strategy;
 
@@ -80,5 +80,22 @@ describe('alianças', () => {
     expect(s.get('al1')!.founderId).not.toBe('p1');
     s.leave('p2');
     expect(s.leave('p3').dissolved).toBe(true);
+  });
+
+  it('círculos não se sobrepõem (colisão) e o controle manual move na velocidade normal', () => {
+    const w = makeWorld(3);
+    for (let i = 0; i < 60; i++) w.addAgent({ id: 'a' + i, name: 'A' + i, wealth: 10 + i * 5, strategy: S('tit-for-tat'), seedLocked: false, x: 300 + (i % 3), y: 300 + (i % 5) });
+    for (let i = 0; i < 50; i++) w.step(0.1);
+    const list = [...w.agents.values()];
+    let worst = 0;
+    for (const a of list) for (const b of list) if (a !== b) worst = Math.max(worst, agentRadius(a.wealth) + agentRadius(b.wealth) - Math.hypot(a.x - b.x, a.y - b.y));
+    expect(worst).toBeLessThan(3); // sobra no máximo um resíduo pequeno num aglomerado denso
+
+    const solo = makeWorld(4);
+    solo.addAgent({ id: 'me', name: 'Eu', wealth: 10, strategy: S('tit-for-tat'), x: 100, y: 300 });
+    for (let i = 0; i < 10; i++) { solo.steer('me', 1, 0); solo.step(0.1); }
+    const me = solo.agents.get('me')!;
+    expect(me.x).toBeCloseTo(100 + solo.config.world.speed, 0);
+    expect(me.y).toBeCloseTo(300, 0);
   });
 });

@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Sprite, Text, Texture, type FederatedPointerEvent } from 'pixi.js';
-import { FLAG_BOT, FLAG_SELF, type NegotiationView } from '@pacto/core';
+import { FLAG_BOT, FLAG_SELF, agentRadius, type NegotiationView } from '@pacto/core';
 import { store, type Entity } from '../store';
 
 /** Paleta cosmética (skins). Puramente visual: monetização futura sem efeito econômico. */
@@ -10,9 +10,7 @@ const COOP = 0x83c167, DEFECT = 0xfc6255, MIXED = 0xf0ac5f, REFUSE = 0x888888;
 const FONT = "'CMU Serif', 'Latin Modern Roman', Georgia, serif";
 
 /** Raio logarítmico: diferenças grandes de riqueza viram diferenças moderadas de tamanho. */
-export function radiusFor(wealth: number) {
-  return 9 + 5.5 * Math.log10(1 + Math.max(0, wealth));
-}
+export const radiusFor = agentRadius; // o mesmo raio do motor: o que se vê é o que colide
 
 interface Sprite2 {
   root: Container;
@@ -59,6 +57,8 @@ export class WorldRenderer {
   private lastViewAt = 0;
   private bgSize = '';
   private hoverSid: number | null = null;
+  /** Botão direito pressionado: o personagem segue o cursor. */
+  private mouseSteer: { x: number; y: number } | null = null;
   /** Quem negociou comigo há pouco: o nome aparece por alguns segundos. */
   private met = new Map<number, number>();
 
@@ -79,6 +79,7 @@ export class WorldRenderer {
     this.app.stage.on('pointerup', this.onUp);
     this.app.stage.on('pointerupoutside', this.onUp);
     this.app.canvas.addEventListener('wheel', this.onWheel, { passive: false });
+    this.app.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.app.ticker.add((t) => this.frame(t.deltaMS / 1000));
   }
 
@@ -129,7 +130,24 @@ export class WorldRenderer {
     this.zoomBy(Math.exp(-e.deltaY * 0.0015), e.clientX - rect.left, e.clientY - rect.top);
   };
 
+  /** Direção (no mundo) do meu personagem até o cursor, enquanto o botão direito estiver pressionado. */
+  steerVector(): { dx: number; dy: number } | null {
+    if (!this.mouseSteer) return null;
+    const selfSid = store.state.self?.sid;
+    const me = selfSid !== undefined ? store.entities.get(selfSid) : undefined;
+    if (!me) return null;
+    const p = this.screenToWorld(this.mouseSteer.x, this.mouseSteer.y);
+    const dx = p.x - me.dx, dy = p.y - me.dy;
+    const d = Math.hypot(dx, dy);
+    return d < radiusFor(me.wealth) ? { dx: 0, dy: 0 } : { dx: dx / d, dy: dy / d };
+  }
+
   private onDown = (e: FederatedPointerEvent) => {
+    if (e.button === 2) {
+      this.mouseSteer = { x: e.global.x, y: e.global.y };
+      this.followSelf();
+      return;
+    }
     this.pointers.set(e.pointerId, { x: e.global.x, y: e.global.y });
     if (this.pointers.size === 1) this.dragStart = { x: e.global.x, y: e.global.y, cx: this.cam.x, cy: this.cam.y, moved: false };
     if (this.pointers.size === 2) {
@@ -140,6 +158,7 @@ export class WorldRenderer {
   };
 
   private onMove = (e: FederatedPointerEvent) => {
+    if (this.mouseSteer) this.mouseSteer = { x: e.global.x, y: e.global.y };
     if (!this.pointers.has(e.pointerId)) {
       if (e.pointerType === 'mouse') this.hoverSid = this.nearest(e.global.x, e.global.y)?.sid ?? null;
       return;
@@ -167,6 +186,10 @@ export class WorldRenderer {
   };
 
   private onUp = (e: FederatedPointerEvent) => {
+    if (e.button === 2) {
+      this.mouseSteer = null;
+      return;
+    }
     const d = this.dragStart;
     this.pointers.delete(e.pointerId);
     if (this.pointers.size < 2) this.pinchStart = null;

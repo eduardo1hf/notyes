@@ -5,7 +5,7 @@ import { RelationStore, type SimpleMove } from './reputation';
 import { createRng, shuffleInPlace, type Rng } from './rng';
 import { SpatialGrid } from './spatial';
 import { decide, type DecisionContext } from './strategy/evaluate';
-import type { Strategy } from './strategy/types';
+import type { Move, Strategy } from './strategy/types';
 
 export interface AgentInit {
   id: string;
@@ -23,6 +23,13 @@ export interface AgentInit {
   x?: number;
   y?: number;
 }
+
+/** Raio do círculo de um personagem (logarítmico na riqueza). Usado no motor para colisão e encontros. */
+export function agentRadius(wealth: number) {
+  return 10 + 3 * Math.log10(1 + Math.max(0, wealth));
+}
+/** Maior raio que importa para buscas na grade (riqueza ~ 100 mil). */
+const MAX_RADIUS = 40;
 
 export interface Agent {
   id: string;
@@ -42,6 +49,8 @@ export interface Agent {
   hy: number;
   hHeading: number;
   cooldownUntil: number;
+  /** Controle manual (WASD/mouse): direção pedida pelo jogador e até quando vale. Velocidade é a mesma dos outros. */
+  manual: { dx: number; dy: number; until: number } | null;
   /** Contadores públicos de comportamento observado (para HUD). */
   stats: { coop: number; defect: number; refuse: number; negotiations: number };
 }
@@ -97,6 +106,12 @@ export class World {
   private lastDecay: number;
   private rng: Rng;
 
+  /**
+   * Gancho opcional para estratégias que não são regras (ex.: Python no navegador).
+   * Devolve a jogada, ou null para usar as regras/"otherwise" da estratégia.
+   */
+  externalDecide: ((a: Agent, ctx: DecisionContext) => Move | null) | null = null;
+
   constructor(public config: GameConfig, opts: { seed?: number; startTime?: number } = {}) {
     this.rng = createRng(opts.seed ?? 1);
     this.time = opts.startTime ?? 0;
@@ -140,12 +155,27 @@ export class World {
       hy: 0,
       hHeading: this.rng.range(0, Math.PI * 2),
       cooldownUntil: this.time + 1,
+      manual: null,
       stats: { coop: 0, defect: 0, refuse: 0, negotiations: 0 },
     };
     a.hx = a.x;
     a.hy = a.y;
     this.agents.set(a.id, a);
     return a;
+  }
+
+  /** Pedido de movimento manual. (dx, dy) é normalizado; vale por 0,6 s e precisa ser renovado. (0, 0) = parar. */
+  steer(id: string, dx: number, dy: number) {
+    const a = this.agents.get(id);
+    if (!a || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    const len = Math.hypot(dx, dy);
+    a.manual = len < 1e-6 ? { dx: 0, dy: 0, until: this.time + 0.6 } : { dx: dx / len, dy: dy / len, until: this.time + 0.6 };
+  }
+
+  /** Volta ao movimento autônomo. */
+  release(id: string) {
+    const a = this.agents.get(id);
+    if (a) a.manual = null;
   }
 
   removeAgent(id: string) {
@@ -165,6 +195,21 @@ export class World {
     // 1) Movimento autônomo: passeio aleatório + leve atração por vizinhos disponíveis.
     const sense2 = w.senseRadius * w.senseRadius;
     for (const a of list) {
+      const man = a.manual && a.manual.until > this.time ? a.manual : null;
+      if (man) {
+        // Controle manual: o jogador guia só o movimento; as decisões continuam com a estratégia.
+        if (man.dx !== 0 || man.dy !== 0) {
+          a.heading = Math.atan2(man.dy, man.dx);
+          a.x += man.dx * w.speed * dt;
+          a.y += man.dy * w.speed * dt;
+        }
+        a.hx = a.x; // o lar acompanha: ao soltar, ele continua passeando por ali
+        a.hy = a.y;
+        a.x = Math.min(w.width - 10, Math.max(10, a.x));
+        a.y = Math.min(w.height - 10, Math.max(10, a.y));
+        continue;
+      }
+      a.manual = null;
       a.heading += this.rng.range(-0.35, 0.35);
       if (a.cooldownUntil <= this.time && w.senseRadius > 0) {
         // Escolha de parceiros pela memória individual: procura quem já cooperou comigo,
@@ -224,21 +269,46 @@ export class World {
       if (a.y > w.height - 10) { a.y = w.height - 10; a.heading = -a.heading; }
     }
 
-    // 2) Encontros: pares disponíveis dentro do raio, cada agente no máximo uma vez por tick.
+    // 1b) Colisão: círculos não se sobrepõem. Empurra cada par sobreposto metade para cada lado.
+    this.grid.clear();
+    for (const a of list) this.grid.insert(a);
+    for (let iter = 0; iter < 2; iter++) {
+      for (const a of list) {
+        const ra = agentRadius(a.wealth);
+        this.grid.forEachNear(a.x, a.y, ra + MAX_RADIUS, (o) => {
+          if (o === a || o.id < a.id) return;
+          const dx = o.x - a.x, dy = o.y - a.y;
+          const min = ra + agentRadius(o.wealth);
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= min * min) return;
+          const d = Math.sqrt(d2) || 0.01;
+          const push = (min - d) / 2;
+          const ux = d2 ? dx / d : 1, uy = d2 ? dy / d : 0;
+          a.x -= ux * push; a.y -= uy * push;
+          o.x += ux * push; o.y += uy * push;
+        });
+      }
+    }
+    for (const a of list) {
+      a.x = Math.min(w.width - 10, Math.max(10, a.x));
+      a.y = Math.min(w.height - 10, Math.max(10, a.y));
+    }
+
+    // 2) Encontros: pares cujas bordas estão a até encounterRadius uma da outra, cada agente no máximo uma vez por tick.
     this.grid.clear();
     for (const a of list) this.grid.insert(a);
     const events: NegotiationEvent[] = [];
     const busy = new Set<string>();
-    const r2 = w.encounterRadius * w.encounterRadius;
     shuffleInPlace(list, this.rng);
     for (const a of list) {
       if (busy.has(a.id) || a.cooldownUntil > this.time) continue;
       let partner: Agent | null = null;
-      let bestD = r2;
-      this.grid.forEachNear(a.x, a.y, w.encounterRadius, (o) => {
+      let bestD = Infinity;
+      const ra = agentRadius(a.wealth);
+      this.grid.forEachNear(a.x, a.y, w.encounterRadius + ra + MAX_RADIUS, (o) => {
         if (o === a || busy.has(o.id) || o.cooldownUntil > this.time) return;
-        const d = (o.x - a.x) ** 2 + (o.y - a.y) ** 2;
-        if (d <= bestD && this.pairAllowed(a.id, o.id)) {
+        const d = Math.hypot(o.x - a.x, o.y - a.y) - ra - agentRadius(o.wealth);
+        if (d <= w.encounterRadius && d < bestD && this.pairAllowed(a.id, o.id)) {
           bestD = d;
           partner = o;
         }
@@ -309,8 +379,9 @@ export class World {
   negotiate(a: Agent, b: Agent): NegotiationEvent {
     const w = this.config.world;
     const t = this.time;
-    const decA = decide(a.strategy, this.contextFor(a, b), this.rng).move;
-    const decB = decide(b.strategy, this.contextFor(b, a), this.rng).move;
+    const ctxA = this.contextFor(a, b), ctxB = this.contextFor(b, a);
+    const decA = (this.externalDecide && this.externalDecide(a, ctxA)) || decide(a.strategy, ctxA, this.rng).move;
+    const decB = (this.externalDecide && this.externalDecide(b, ctxB)) || decide(b.strategy, ctxB, this.rng).move;
     const key = this.pairKey(a.id, b.id);
     let pair = this.pairs.get(key);
     if (!pair || t - pair.windowStart > this.config.economy.pairWindowSec) {

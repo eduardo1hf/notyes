@@ -119,6 +119,13 @@ export class Gateway {
         });
         break;
       }
+      case 'move':
+        if (typeof msg.dx !== 'number' || typeof msg.dy !== 'number') return;
+        this.game.world.steer(c.player.id, num(msg.dx, -1, 1), num(msg.dy, -1, 1));
+        break;
+      case 'release':
+        this.game.world.release(c.player.id);
+        break;
       case 'ping':
         this.send(c, { type: 'pong', t: typeof msg.t === 'number' ? msg.t : 0 });
         break;

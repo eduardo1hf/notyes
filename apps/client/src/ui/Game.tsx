@@ -7,8 +7,10 @@ import { WorldRenderer } from '../world/renderer';
 import { AdminPanel } from './AdminPanel';
 import { HowToPlay } from './HowToPlay';
 import { InspectCard, fmt, selectAgent } from './Panels';
-import { RankingScene } from './Scenes';
+import { AlliancesScene, Leaderboard } from './Scenes';
 import { StrategyEditor } from './StrategyEditor';
+
+const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
 
 /** O jogo: o mundo em tela cheia, um número (sua riqueza) e quatro palavras. Nada mais fixo na tela. */
 export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: Me; strategy: Strategy; token: string; onLogout: () => void }) {
@@ -18,7 +20,7 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
   const [strategy, setStrategy] = useState(initialStrategy);
   const [editing, setEditing] = useState(false);
   const [help, setHelp] = useState(false);
-  const [ranking, setRanking] = useState(false);
+  const [alliances, setAlliances] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [following, setFollowing] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
@@ -61,13 +63,43 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
     return () => clearInterval(t);
   }, [selectedId]);
 
+  // Controle manual opcional: WASD/setas ou botão direito do mouse. Sem entrada, o personagem anda sozinho.
+  useEffect(() => {
+    const keys = new Set<string>();
+    const map: Record<string, [number, number]> = { w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0], arrowup: [0, -1], arrowleft: [-1, 0], arrowdown: [0, 1], arrowright: [1, 0] };
+    const down = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest('input, select, textarea') || e.ctrlKey || e.metaKey) return;
+      const k = e.key.toLowerCase();
+      if (map[k]) { keys.add(k); e.preventDefault(); renderer.current?.followSelf(); }
+    };
+    const up = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
+    const blur = () => keys.clear();
+    let manual = false;
+    const t = setInterval(() => {
+      let dx = 0, dy = 0;
+      for (const k of keys) { dx += map[k][0]; dy += map[k][1]; }
+      const m = keys.size ? null : renderer.current?.steerVector();
+      if (m) { dx = m.dx; dy = m.dy; }
+      if (keys.size || m) {
+        conn.current?.send({ type: 'move', dx, dy });
+        manual = true;
+      } else if (manual) {
+        conn.current?.send({ type: 'release' });
+        manual = false;
+      }
+    }, 100);
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => { clearInterval(t); window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input, select, textarea')) return;
-      if (e.key === 'Escape') { selectAgent(null); setRanking(false); }
+      if (e.key === 'Escape') { selectAgent(null); setAlliances(false); }
       if (editing || help || admin) return;
       if (e.key === 'e') setEditing(true);
-      if (e.key === 'r') setRanking((v) => !v);
       if (e.key === ' ') { e.preventDefault(); renderer.current?.followSelf(); }
     };
     window.addEventListener('keydown', onKey);
@@ -85,22 +117,23 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
 
       <nav className="menu">
         <button onClick={() => setEditing(true)}>estratégia</button>
-        <button onClick={() => setRanking(true)}>ranking</button>
+        <button onClick={() => setAlliances(true)}>alianças</button>
         <button onClick={() => setHelp(true)}>regras</button>
         {me.isAdmin && <button onClick={() => setAdmin(true)}>admin</button>}
         <button onClick={onLogout}>sair</button>
       </nav>
 
+      <Leaderboard onSelect={select} />
       <Wealth value={self?.wealth} />
 
       {!connected && <div className="note">conectando…</div>}
-      {connected && hint && <div className="note">Seu personagem é o círculo azul. Ele decide sozinho; você muda como ele pensa em <button onClick={() => setEditing(true)}>estratégia</button>.</div>}
+      {connected && hint && <div className="note">Você é o círculo azul. Ele anda e decide sozinho.{TOUCH ? '' : ' Para guiar, use WASD ou segure o botão direito do mouse.'}</div>}
       {connected && !hint && !following && <button className="note recenter" onClick={() => renderer.current?.followSelf()}>voltar para mim</button>}
 
       {selectedId && <InspectCard onClose={() => selectAgent(null)} />}
       {toast && <div className="toast" onAnimationEnd={() => setToast(null)}>{toast}</div>}
 
-      {ranking && <RankingScene onClose={() => setRanking(false)} onSelect={(id) => { setRanking(false); select(id); }} />}
+      {alliances && <AlliancesScene onClose={() => setAlliances(false)} />}
       {editing && (
         <StrategyEditor
           initial={strategy}

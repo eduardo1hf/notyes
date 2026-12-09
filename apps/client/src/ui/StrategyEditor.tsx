@@ -1,108 +1,94 @@
 import { useMemo, useState } from 'react';
 import {
-  DEFAULT_CONFIG, PRESETS, RelationStore, World, cloneConfig, createRng, decide, describeStrategy, isBlock, presetById, resolveNegotiation, validateStrategy,
-  type Action, type Rule, type RuleBlock, type Strategy,
+  DEFAULT_CONFIG, PRESETS, RelationStore, World, cloneConfig, createRng, decide, isBlock, presetById, resolveNegotiation, validateStrategy,
+  type Action, type DecisionContext, type Move, type Rule, type RuleBlock, type Strategy,
 } from '@pacto/core';
-import { api } from '../api';
+import { api, IS_LOCAL } from '../api';
+import { PY_TEMPLATE, compilePython, decidePython } from '../local/python';
 import { ConditionEditor } from './ConditionEditor';
-import { MOVES, newRule } from './catalog';
+import { M } from './Glyph';
+import { newRule } from './catalog';
 
-function ActionEditor({ action, onChange }: { action: Action; onChange: (a: Action) => void }) {
-  const hasChance = action.chance !== undefined;
+const WORD: Record<Move, string> = { cooperate: 'cooperar', defect: 'trair', refuse: 'recusar' };
+const NEXT: Record<Move, Move> = { cooperate: 'defect', defect: 'refuse', refuse: 'cooperate' };
+
+/** Uma jogada como palavra colorida; clicar troca (cooperar → trair → recusar). */
+function MoveWord({ m, onChange }: { m: Move; onChange: (m: Move) => void }) {
+  return <button className={`mw ${m}`} onClick={() => onChange(NEXT[m])} title="clique para trocar">{WORD[m]}</button>;
+}
+
+function ActionLine({ action, onChange }: { action: Action; onChange: (a: Action) => void }) {
+  const has = action.chance !== undefined;
   return (
-    <div className="action-editor">
-      <div className="move-buttons">
-        {MOVES.map((m) => (
-          <button key={m.v} className={`move ${m.cls} ${action.do === m.v ? 'on' : ''}`} onClick={() => onChange({ ...action, do: m.v })}>
-            <i className="mv">{m.emoji}</i>{m.label}
-          </button>
-        ))}
-      </div>
-      <label className="chance-toggle">
-        <input
-          type="checkbox"
-          checked={hasChance}
-          onChange={(e) => onChange(e.target.checked ? { do: action.do, chance: 0.7, else: action.do === 'cooperate' ? 'defect' : 'cooperate' } : { do: action.do })}
-        />
-        com probabilidade
-      </label>
-      {hasChance && (
-        <div className="chance-row">
-          <input type="range" min={0} max={100} value={Math.round((action.chance ?? 0) * 100)} onChange={(e) => onChange({ ...action, chance: Number(e.target.value) / 100 })} />
-          <b>{Math.round((action.chance ?? 0) * 100)}%</b>
-          <span>senão</span>
-          <select className="chip-select" value={action.else} onChange={(e) => onChange({ ...action, else: e.target.value as Action['do'] })}>
-            {MOVES.map((m) => <option key={m.v} value={m.v}>{m.label}</option>)}
-          </select>
-        </div>
+    <span className="act">
+      <MoveWord m={action.do} onChange={(m) => onChange({ ...action, do: m })} />
+      {has ? (
+        <>
+          {' '}com{' '}
+          <input className="num" type="number" min={0} max={100} value={Math.round((action.chance ?? 0) * 100)}
+            onChange={(e) => onChange({ ...action, chance: Math.min(100, Math.max(0, Number(e.target.value) || 0)) / 100 })} />
+          % de chance, senão <MoveWord m={action.else ?? 'defect'} onChange={(m) => onChange({ ...action, else: m })} />
+          <button className="tool" onClick={() => onChange({ do: action.do })} title="tirar a chance">×</button>
+        </>
+      ) : (
+        <button className="tool" onClick={() => onChange({ do: action.do, chance: 0.7, else: action.do === 'cooperate' ? 'defect' : 'cooperate' })} title="decidir com uma chance">%</button>
       )}
-    </div>
+    </span>
   );
 }
 
-function RuleList({ rules, otherwise, onChange, depth }: { rules: Rule[]; otherwise: Action; onChange: (r: Rule[], o: Action) => void; depth: number }) {
+function Rules({ rules, otherwise, onChange, depth }: { rules: Rule[]; otherwise: Action; onChange: (r: Rule[], o: Action) => void; depth: number }) {
   const set = (i: number, r: Rule) => onChange(rules.map((x, j) => (j === i ? r : x)), otherwise);
-  const move = (i: number, d: number) => {
-    const j = i + d;
+  const swap = (i: number, j: number) => {
     if (j < 0 || j >= rules.length) return;
-    const copy = [...rules];
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-    onChange(copy, otherwise);
+    const c = [...rules];
+    [c[i], c[j]] = [c[j], c[i]];
+    onChange(c, otherwise);
   };
   return (
-    <div className={`rule-list depth-${depth}`}>
+    <ol className={`rules d${depth}`}>
       {rules.map((r, i) => (
-        <div key={i} className={`rule-card ${r.enabled === false ? 'disabled' : ''}`}>
-          <div className="rule-head">
-            <span className="prio" title="Prioridade: regras de cima são verificadas primeiro">{i + 1}</span>
-            <span className="kw">{i === 0 ? 'SE' : 'SENÃO, SE'}</span>
-            <div className="rule-tools">
-              <button className="icon-btn" disabled={i === 0} onClick={() => move(i, -1)} title="Subir prioridade">↑</button>
-              <button className="icon-btn" disabled={i === rules.length - 1} onClick={() => move(i, 1)} title="Descer prioridade">↓</button>
-              <button className="icon-btn" onClick={() => set(i, { ...r, enabled: r.enabled === false ? undefined : false })} title={r.enabled === false ? 'Ativar' : 'Desativar'}>
-                {r.enabled === false ? 'ativar' : 'desativar'}
-              </button>
-              <button className="icon-btn danger" onClick={() => onChange(rules.filter((_, j) => j !== i), otherwise)} title="Apagar regra">apagar</button>
-            </div>
+        <li key={i} className={`rule ${r.enabled === false ? 'off' : ''}`}>
+          <div className="line">
+            <span className="n">{i + 1}</span>
+            <span className="kw">se</span>
+            <ConditionEditor cond={r.if} onChange={(c) => set(i, { ...r, if: c })} />
+            <span className="arrow">→</span>
+            {isBlock(r.then) ? <span className="kw">ver abaixo</span> : <ActionLine action={r.then} onChange={(a) => set(i, { ...r, then: a })} />}
+            <span className="tools">
+              <button className="tool" disabled={i === 0} onClick={() => swap(i, i - 1)} title="subir">↑</button>
+              <button className="tool" disabled={i === rules.length - 1} onClick={() => swap(i, i + 1)} title="descer">↓</button>
+              {depth < 3 && (
+                <button className="tool" onClick={() => set(i, { ...r, then: isBlock(r.then) ? r.then.otherwise : { rules: [newRule()], otherwise: r.then as Action } })}>
+                  {isBlock(r.then) ? 'sem sub-regras' : 'sub-regras'}
+                </button>
+              )}
+              <button className="tool" onClick={() => set(i, { ...r, enabled: r.enabled === false ? undefined : false })}>{r.enabled === false ? 'ligar' : 'desligar'}</button>
+              <button className="tool" onClick={() => onChange(rules.filter((_, j) => j !== i), otherwise)} title="apagar">×</button>
+            </span>
           </div>
-          <ConditionEditor cond={r.if} onChange={(c) => set(i, { ...r, if: c })} />
-          <div className="then-row">
-            <span className="kw">ENTÃO</span>
-            {depth < 3 && (
-              <button
-                className="mini"
-                onClick={() => set(i, { ...r, then: isBlock(r.then) ? r.then.otherwise : { rules: [newRule()], otherwise: r.then as Action } })}
-                title="Sub-regras criam uma hierarquia: só são avaliadas se a condição acima for verdadeira"
-              >
-                {isBlock(r.then) ? '− sub-regras' : '+ sub-regras'}
-              </button>
-            )}
-          </div>
-          {isBlock(r.then) ? (
-            <RuleList
-              rules={r.then.rules}
-              otherwise={r.then.otherwise}
-              depth={depth + 1}
-              onChange={(rr, oo) => set(i, { ...r, then: { rules: rr, otherwise: oo } as RuleBlock })}
-            />
-          ) : (
-            <ActionEditor action={r.then} onChange={(a) => set(i, { ...r, then: a })} />
+          {isBlock(r.then) && (
+            <Rules rules={r.then.rules} otherwise={r.then.otherwise} depth={depth + 1} onChange={(rr, oo) => set(i, { ...r, then: { rules: rr, otherwise: oo } as RuleBlock })} />
           )}
-        </div>
+        </li>
       ))}
-      <button className="add-rule" onClick={() => onChange([...rules, newRule()], otherwise)}>+ nova regra</button>
-      <div className="rule-card otherwise">
-        <div className="rule-head"><span className="kw">{rules.length ? 'SENÃO (nenhuma regra acima valeu)' : 'SEMPRE'}</span></div>
-        <ActionEditor action={otherwise} onChange={(a) => onChange(rules, a)} />
-      </div>
-    </div>
+      <li className="rule last">
+        <div className="line">
+          <span className="n" />
+          <span className="kw">{rules.length ? 'senão' : 'sempre'}</span>
+          <span className="arrow">→</span>
+          <ActionLine action={otherwise} onChange={(a) => onChange(rules, a)} />
+        </div>
+      </li>
+      {rules.length < 30 && <li className="add"><button onClick={() => onChange([...rules, newRule()], otherwise)}>+ regra</button></li>}
+    </ol>
   );
 }
 
 const SIM_PRESETS = ['always-cooperate', 'always-defect', 'tit-for-tat', 'grim-trigger', 'random', 'pavlov', 'generous-tft', 'opportunist'];
 
 /** Teste local, usando o MESMO motor do servidor: confrontos diretos e um mini-torneio. */
-function runTests(s: Strategy) {
+function runTests(s: Strategy, ext: ((ctx: DecisionContext) => Move | null) | null) {
   const cfg = cloneConfig(DEFAULT_CONFIG);
   const rng = createRng(12345);
   const duels = SIM_PRESETS.map((id) => {
@@ -113,7 +99,7 @@ function runTests(s: Strategy) {
     for (let r = 0; r < 20; r++) {
       const ctxMe = { myWealth: me, theirWealth: them, allied: false, iHaveAlliance: false, theyHaveAlliance: false, memory: rel.get('me', 'x') };
       const ctxThem = { myWealth: them, theirWealth: me, allied: false, iHaveAlliance: false, theyHaveAlliance: false, memory: rel.get('x', 'me') };
-      const a = decide(s, ctxMe, rng).move, b = decide(other.strategy, ctxThem, rng).move;
+      const a = (ext && ext(ctxMe)) || decide(s, ctxMe, rng).move, b = decide(other.strategy, ctxThem, rng).move;
       if (a === 'refuse' || b === 'refuse') {
         seq.push('R');
         continue;
@@ -129,9 +115,10 @@ function runTests(s: Strategy) {
   });
   cfg.world.width = cfg.world.height = 1200;
   const w = new World(cfg, { seed: 7 });
+  if (ext) w.externalDecide = (ag, ctx) => (ag.tag === 'me' ? ext(ctx) : null);
   for (const id of SIM_PRESETS) for (let k = 0; k < 5; k++) w.addAgent({ id: `${id}#${k}`, name: id, wealth: 10, strategy: presetById(id)!.strategy, tag: id, seedLocked: false });
   for (let k = 0; k < 5; k++) w.addAgent({ id: `me#${k}`, name: 'você', wealth: 10, strategy: s, tag: 'me', seedLocked: false });
-  for (let i = 0; i < 60 * 30 * 5; i++) w.step(0.2); // 30 min simulados
+  for (let i = 0; i < 60 * 20 * 5; i++) w.step(0.2); // 20 min simulados
   const by: Record<string, { sum: number; n: number }> = {};
   for (const a of w.agents.values()) {
     by[a.tag] ??= { sum: 0, n: 0 };
@@ -142,101 +129,138 @@ function runTests(s: Strategy) {
   return { duels, table };
 }
 
-export function StrategyEditor({ initial, onClose, onSaved }: { initial: Strategy; onClose: () => void; onSaved: (s: Strategy) => void }) {
-  const [s, setS] = useState<Strategy>(() => structuredClone(initial));
-  const [tab, setTab] = useState<'edit' | 'presets' | 'test'>('edit');
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [tests, setTests] = useState<ReturnType<typeof runTests> | null>(null);
-  const preview = useMemo(() => describeStrategy(s), [s]);
-  const validation = useMemo(() => {
-    try {
-      validateStrategy(s);
-      return null;
-    } catch (e: any) {
-      return e.message as string;
-    }
-  }, [s]);
+type View = 'presets' | 'rules' | 'python' | 'test';
 
+export function StrategyEditor({ initial, onClose, onSaved, apply }: { initial: Strategy; onClose: () => void; onSaved: (s: Strategy) => void; apply?: (s: Strategy) => Promise<Strategy> }) {
+  const [s, setS] = useState<Strategy>(() => structuredClone(initial));
+  const [code, setCode] = useState(initial.python ?? PY_TEMPLATE);
+  const [mode, setMode] = useState<'rules' | 'python'>(initial.python ? 'python' : 'rules');
+  const [view, setView] = useState<View>(initial.python ? 'python' : 'rules');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [tests, setTests] = useState<ReturnType<typeof runTests> | null>(null);
+  const lines = code.replace(/\s+$/, '').split('\n').length;
+
+  const current = (): Strategy => {
+    const base: Strategy = { name: s.name, rules: s.rules, otherwise: s.otherwise };
+    if (mode === 'python') return { ...base, rules: [], python: code };
+    return base;
+  };
+  const validation = useMemo(() => {
+    try { validateStrategy(current()); return null; } catch (e: any) { return e.message as string; }
+  }, [s, code, mode]);
+
+  const prepare = async () => {
+    const st = validateStrategy(current());
+    if (st.python) {
+      setBusy('carregando o Python…');
+      await compilePython(st.python);
+    }
+    return st;
+  };
   const save = async () => {
-    setSaving(true);
     setError(null);
     try {
-      const r = await api.saveStrategy(validateStrategy(s));
-      onSaved(r.strategy);
+      const st = await prepare();
+      setBusy('aplicando…');
+      const r = apply ? await apply(st) : (await api.saveStrategy(st)).strategy;
+      onSaved(r);
     } catch (e: any) {
       setError(e.message);
     } finally {
-      setSaving(false);
+      setBusy(null);
+    }
+  };
+  const test = async () => {
+    setView('test');
+    setTests(null);
+    setError(null);
+    try {
+      const st = await prepare();
+      setBusy('testando…');
+      await new Promise((r) => setTimeout(r, 30));
+      setTests(runTests(st, st.python ? decidePython : null));
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(null);
     }
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal editor" onClick={(e) => e.stopPropagation()}>
-        <header className="modal-head">
-          <h2>Estratégia</h2>
-          <input className="name-input" value={s.name} maxLength={40} onChange={(e) => setS({ ...s, name: e.target.value })} aria-label="Nome da estratégia" />
-          <button className="icon-btn" onClick={onClose} aria-label="Fechar">×</button>
-        </header>
-        <nav className="tabs">
-          <button className={tab === 'edit' ? 'on' : ''} onClick={() => setTab('edit')}>Regras</button>
-          <button className={tab === 'presets' ? 'on' : ''} onClick={() => setTab('presets')}>Prontas</button>
-          <button className={tab === 'test' ? 'on' : ''} onClick={() => { setTab('test'); setTests(runTests(s)); }}>Testar</button>
+    <div className="stage ed-stage">
+      <button className="stage-close" onClick={onClose} aria-label="Fechar">×</button>
+      <div className="ed">
+        <input className="ed-name" value={s.name} maxLength={40} onChange={(e) => setS({ ...s, name: e.target.value })} aria-label="Nome da estratégia" />
+        <nav className="switch">
+          <button className={view === 'presets' ? 'on' : ''} onClick={() => setView('presets')}>prontas</button>
+          <button className={view === 'rules' ? 'on' : ''} onClick={() => { setView('rules'); setMode('rules'); }}>regras</button>
+          {IS_LOCAL && <button className={view === 'python' ? 'on' : ''} onClick={() => { setView('python'); setMode('python'); }}>python</button>}
+          <button className={view === 'test' ? 'on' : ''} onClick={test}>testar</button>
         </nav>
-        <div className="modal-body">
-          {tab === 'edit' && (
+
+        <div className="ed-body">
+          {view === 'presets' && (
+            <ul className="choices left">
+              {PRESETS.map((p) => (
+                <li key={p.id}>
+                  <button onClick={() => { setS(structuredClone(p.strategy)); setMode('rules'); setView('rules'); }}>{p.name}</button>
+                  <span className="sum">{p.summary}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {view === 'rules' && (
             <>
-              <p className="hint">Quando seu personagem encontra alguém, ele lê as regras <b>de cima para baixo</b>. A primeira regra verdadeira decide. Ninguém além de você vê estas regras.</p>
-              <RuleList rules={s.rules} otherwise={s.otherwise} depth={0} onChange={(rules, otherwise) => setS({ ...s, rules, otherwise })} />
-              <details className="preview">
-                <summary>Ler em português</summary>
-                <pre>{preview}</pre>
-              </details>
+              <p className="ed-hint">Lidas de cima para baixo. A primeira que valer decide. Só você vê.</p>
+              <Rules rules={s.rules} otherwise={s.otherwise} depth={0} onChange={(rules, otherwise) => setS({ ...s, rules, otherwise })} />
             </>
           )}
-          {tab === 'presets' && (
-            <div className="preset-grid">
-              {PRESETS.map((p) => (
-                <button key={p.id} className="preset-card" onClick={() => { setS(structuredClone(p.strategy)); setTab('edit'); }}>
-                  <b>{p.name}</b>
-                  <span>{p.summary}</span>
-                </button>
-              ))}
+          {view === 'python' && (
+            <div className="py">
+              <textarea value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} rows={18} aria-label="Script Python" />
+              <div className="py-foot">
+                <span className={lines > 100 ? 'bad' : ''}>{lines} / 100 linhas</span>
+                <span>se o script falhar, vale <ActionLine action={s.otherwise} onChange={(a) => setS({ ...s, otherwise: a })} /></span>
+                <button className="tool" onClick={() => setCode(PY_TEMPLATE)}>exemplo</button>
+              </div>
             </div>
           )}
-          {tab === 'test' && tests && (
+          {view === 'test' && tests && (
             <div className="tests">
-              <h3>Confrontos diretos (20 encontros)</h3>
-              <table className="table">
-                <thead><tr><th>Contra</th><th>Você</th><th>Ele</th><th className="hide-m">Rodadas</th></tr></thead>
-                <tbody>
-                  {tests.duels.map((d) => (
-                    <tr key={d.id}>
-                      <td>{d.name}</td>
-                      <td className={d.myPts >= d.theirPts ? 'pos' : 'neg'}>{d.myPts.toFixed(0)}</td>
-                      <td>{d.theirPts.toFixed(0)}</td>
-                      <td className="seq hide-m">{d.seq.slice(0, 20).map((x, i) => <i key={i} className={`dot ${x === 'R' ? 'r' : x === 'CC' ? 'cc' : x === 'DD' ? 'dd' : x[0] === 'C' ? 'cd' : 'dc'}`} title={x} />)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <h3>Mini-mundo (30 min simulados, 5 de cada)</h3>
-              <ol className="mini-rank">
-                {tests.table.map((r) => (
-                  <li key={r.tag} className={r.tag === 'me' ? 'me' : ''}>
-                    {r.tag === 'me' ? 'Sua estratégia' : presetById(r.tag)?.name} — {r.mean.toFixed(1)}
-                  </li>
+              <p className="ed-hint">20 encontros contra cada estratégia.</p>
+              <div className="duels">
+                {tests.duels.map((d) => (
+                  <div key={d.id} className="duel">
+                    <span className="name">{d.name.replace(/\s*\(.*\)$/, '')}</span>
+                    <span className={`v ${d.myPts >= d.theirPts ? 'pos' : 'neg'}`}>{d.myPts.toFixed(0)}</span>
+                    <span className="v them">{d.theirPts.toFixed(0)}</span>
+                    <span className="seq hide-m">{d.seq.map((x, i) => (x === 'R' ? <M key={i} m="R" /> : <M key={i} m={x[0] as 'C' | 'D'} />))}</span>
+                  </div>
                 ))}
-              </ol>
-              <p className="hint">Lembre: no mundo real, o resultado depende de <b>quem</b> você encontra. Nenhuma estratégia vence sempre.</p>
+              </div>
+              <p className="ed-hint">Num mundo pequeno, 20 minutos, 5 de cada:</p>
+              <div className="bars">
+                {tests.table.map((r, i) => {
+                  const max = tests.table[0].mean || 1;
+                  return (
+                    <div key={r.tag} className={`bar-row ${r.tag === 'me' ? 'me' : ''}`}>
+                      <span className="n">{i + 1}</span>
+                      <span className="name">{r.tag === 'me' ? 'a sua' : presetById(r.tag)?.name}</span>
+                      <span className="track"><i style={{ width: `${(r.mean / max) * 100}%` }} /></span>
+                      <span className="v">{r.mean.toFixed(0)}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
-        <footer className="modal-foot">
-          {(error || validation) && <span className="error">{error ?? validation}</span>}
-          <button className="btn ghost" onClick={onClose}>Cancelar</button>
-          <button className="btn primary" disabled={!!validation || saving} onClick={save}>{saving ? 'Salvando…' : 'Salvar e aplicar'}</button>
+
+        <footer className="ed-foot">
+          <span className="err">{busy ? <i className="busy">{busy}</i> : error ?? validation}</span>
+          <button className="go alt" onClick={onClose}>cancelar</button>
+          <button className="go on" disabled={!!validation || !!busy} onClick={save}>aplicar</button>
         </footer>
       </div>
     </div>

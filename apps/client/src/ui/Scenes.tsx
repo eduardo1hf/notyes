@@ -53,3 +53,34 @@ function Bar({ n, name, w, max, me, grown, delay, onClick }: { n: number; name: 
     </div>
   );
 }
+
+/** Ranking sempre visível no canto, como nos jogos .io: os 10 primeiros e você. */
+export function Leaderboard({ onSelect }: { onSelect: (id: string) => void }) {
+  const top = useGame((s) => s.leaderboard).slice(0, 10);
+  const self = useGame((s) => s.self);
+  const meIn = top.some((p) => p.id === self?.id);
+  return (
+    <ol className="lb">
+      {top.map((p, i) => (
+        <li key={p.id} className={p.id === self?.id ? 'me' : ''} onClick={() => onSelect(p.id)}>
+          <span className="n">{i + 1}</span><span className="name">{p.id === self?.id ? 'você' : p.name}</span><span className="v">{fmt(p.wealth)}</span>
+        </li>
+      ))}
+      {!meIn && self && (
+        <li className="me">
+          <span className="n">{self.rank}</span><span className="name">você</span><span className="v">{fmt(self.wealth)}</span>
+        </li>
+      )}
+    </ol>
+  );
+}
+
+/** Alianças numa cena própria. */
+export function AlliancesScene({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="stage" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <button className="stage-close" onClick={onClose} aria-label="Fechar">×</button>
+      <div className="stage-inner"><AlliancesPanel /></div>
+    </div>
+  );
+}

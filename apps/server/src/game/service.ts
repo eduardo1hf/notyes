@@ -469,6 +469,9 @@ export class GameService extends EventEmitter {
     } catch (e: any) {
       throw new GameError(e.message);
     }
+    // Python roda só no navegador do próprio jogador (modo demonstração). No servidor exigiria
+    // um sandbox de processo isolado, com limite de CPU e memória: ainda não implementado.
+    if (s.python) throw new GameError('Estratégias em Python ainda só funcionam no modo demonstração.');
     const p = this.players.get(id)!;
     p.strategy = s;
     const a = this.world.agents.get(id);
