@@ -1,11 +1,14 @@
 import { Application, Container, Graphics, Sprite, Text, Texture, type FederatedPointerEvent } from 'pixi.js';
 import { FLAG_BOT, FLAG_SELF, agentRadius, type NegotiationView } from '@pacto/core';
 import { store, type Entity } from '../store';
+import { play } from './sound';
 
 /** Paleta cosmética (skins). Puramente visual: monetização futura sem efeito econômico. */
 // Paleta do Manim. Verde e vermelho ficam reservados para cooperação e traição.
 export const SKINS = [0x58c4dd, 0x5cd0b3, 0x9a72ac, 0xc55f73, 0x236b8e, 0xe1a158, 0x9cdceb, 0xa6cf8c];
 const SELF = 0x58c4dd, OTHER = 0x9a9a9a;
+/** Cooperações seguidas para nascer uma linha de confiança. */
+const TRUST_MIN = 2;
 const COOP = 0x83c167, DEFECT = 0xfc6255, MIXED = 0xf0ac5f, REFUSE = 0x888888;
 const FONT = "'CMU Serif', 'Latin Modern Roman', Georgia, serif";
 
@@ -41,6 +44,9 @@ export class WorldRenderer {
   private bg = new Graphics();
   private agentsLayer = new Container();
   private fxLayer = new Container();
+  /** Rede de confiança: linhas permanentes até quem cooperou com você várias vezes seguidas. */
+  private netLayer = new Graphics();
+  private trust = new Map<number, { streak: number; pulse: number }>();
   private sprites = new Map<number, Sprite2>();
   private effects: Effect[] = [];
   private circleTex!: Texture;
@@ -70,7 +76,7 @@ export class WorldRenderer {
     // Círculo do Manim: preenchimento translúcido + contorno nítido.
     this.circleTex = this.app.renderer.generateTexture(new Graphics().circle(0, 0, 64).fill({ color: 0xffffff, alpha: 0.28 }).circle(0, 0, 61).stroke({ width: 6, color: 0xffffff }));
     this.ringTex = this.app.renderer.generateTexture(new Graphics().circle(0, 0, 64).stroke({ width: 4, color: 0xffffff }));
-    this.worldLayer.addChild(this.bg, this.agentsLayer, this.fxLayer);
+    this.worldLayer.addChild(this.bg, this.netLayer, this.agentsLayer, this.fxLayer);
     this.app.stage.addChild(this.worldLayer);
     this.app.stage.eventMode = 'static';
     this.app.stage.hitArea = this.app.screen;
@@ -266,6 +272,8 @@ export class WorldRenderer {
     this.worldLayer.scale.set(this.cam.zoom);
     this.worldLayer.position.set(s.width / 2 - this.cam.x * this.cam.zoom, s.height / 2 - this.cam.y * this.cam.zoom);
 
+    this.drawNetwork(selfSid, dt);
+
     // eventos de negociação → efeitos
     for (const n of store.negQueue.splice(0)) this.spawnNegotiation(n, selfSid);
 
@@ -319,11 +327,15 @@ export class WorldRenderer {
     }
     this.agentsLayer.sortableChildren = true;
 
-    this.effects = this.effects.filter((fx) => {
-      const keep = fx.update(dt);
-      if (!keep) fx.node.destroy({ children: true });
-      return keep;
-    });
+    // Efeitos podem criar outros efeitos durante a atualização: não perder os novos.
+    const running = this.effects;
+    this.effects = [];
+    const kept: Effect[] = [];
+    for (const fx of running) {
+      if (fx.update(dt)) kept.push(fx);
+      else fx.node.destroy({ children: true });
+    }
+    this.effects = kept.concat(this.effects);
 
     // janela de visão para o servidor (área de interesse)
     const view = { x: Math.round(this.cam.x), y: Math.round(this.cam.y), w: Math.round(s.width / this.cam.zoom), h: Math.round(s.height / this.cam.zoom) };
@@ -336,53 +348,150 @@ export class WorldRenderer {
     }
   }
 
+  private drawNetwork(selfSid: number | undefined, dt: number) {
+    const g = this.netLayer.clear();
+    const me = selfSid !== undefined ? store.entities.get(selfSid) : undefined;
+    if (!me) return;
+    for (const [sid, tr] of this.trust) {
+      const o = store.entities.get(sid);
+      if (!o || tr.streak < TRUST_MIN) continue;
+      tr.pulse = Math.max(0, tr.pulse - dt * 1.5);
+      const w = Math.min(4, 0.8 + (tr.streak - TRUST_MIN) * 0.35) + tr.pulse * 2;
+      g.moveTo(me.dx, me.dy).lineTo(o.dx, o.dy).stroke({ width: w, color: COOP, alpha: 0.3 + tr.pulse * 0.5 });
+    }
+  }
+
+  /** A linha de confiança se parte: as duas metades se afastam e somem. */
+  private breakLine(a: Entity, b: Entity) {
+    const g = new Graphics();
+    this.fxLayer.addChild(g);
+    let life = 1.2;
+    const mx = (a.dx + b.dx) / 2, my = (a.dy + b.dy) / 2;
+    const ax = a.dx, ay = a.dy, bx = b.dx, by = b.dy;
+    const nx = -(by - ay), ny = bx - ax, nl = Math.hypot(nx, ny) || 1;
+    this.effects.push({
+      node: g,
+      update: (dt) => {
+        life -= dt;
+        g.clear();
+        if (life <= 0) return false;
+        const k = 1 - life / 1.2, off = k * 18, sag = k * k * 30;
+        g.moveTo(ax, ay).lineTo(mx - (bx - ax) * 0.04 * k + (nx / nl) * off, my + sag).stroke({ width: 2, color: DEFECT, alpha: life / 1.2 });
+        g.moveTo(bx, by).lineTo(mx + (bx - ax) * 0.04 * k - (nx / nl) * off, my + sag).stroke({ width: 2, color: DEFECT, alpha: life / 1.2 });
+        return true;
+      },
+    });
+  }
+
   private spawnNegotiation(n: NegotiationView, selfSid?: number) {
     const a = store.entities.get(n.a), b = store.entities.get(n.b);
     if (!a || !b) return;
     const involvesMe = n.a === selfSid || n.b === selfSid;
-    if (involvesMe) this.met.set(n.a === selfSid ? n.b : n.a, performance.now() / 1000 + 6);
     const refused = n.ma === 'R' || n.mb === 'R';
     const color = refused ? REFUSE : n.ma === 'C' && n.mb === 'C' ? COOP : n.ma === 'D' && n.mb === 'D' ? DEFECT : MIXED;
-    // linha entre os dois
-    const line = new Graphics();
-    const node = new Container();
-    node.addChild(line);
-    this.fxLayer.addChild(node);
-    let life = refused ? 0.6 : 0.9;
-    const total = life;
-    this.effects.push({
-      node,
-      update: (dt) => {
-        life -= dt;
-        line.clear();
-        if (life <= 0) return false;
-        const al = life / total;
-        // "Create" do Manim: o traço cresce de A até B e depois some.
-        const grow = Math.min(1, (1 - al) * 3.5);
-        const ex = a.dx + (b.dx - a.dx) * grow, ey = a.dy + (b.dy - a.dy) * grow;
-        const fade = al < 0.5 ? al * 2 : 1;
-        line.moveTo(a.dx, a.dy).lineTo(ex, ey).stroke({ width: involvesMe ? 2.5 : 1.25, color, alpha: fade * (involvesMe ? 0.95 : 0.45) });
-        if (involvesMe && !refused && grow >= 1) line.circle((a.dx + b.dx) / 2, (a.dy + b.dy) / 2, 4 + (1 - al) * 22).stroke({ width: 1.5, color, alpha: fade * 0.6 });
-        return true;
-      },
-    });
-    // brilho dos corpos
     const flash = (sid: number, move: string) => {
       const sp = this.sprites.get(sid);
       if (!sp) return;
       sp.flash = 1;
       sp.flashColor = move === 'C' ? COOP : move === 'D' ? DEFECT : REFUSE;
     };
-    flash(n.a, n.ma);
-    flash(n.b, n.mb);
-    if (!involvesMe) return; // números só nas suas negociações
-    if (refused) {
-      this.floatText(a.dx, a.dy - radiusFor(a.wealth), n.ma === 'R' ? 'R' : '', REFUSE, involvesMe);
-      this.floatText(b.dx, b.dy - radiusFor(b.wealth), n.mb === 'R' ? 'R' : '', REFUSE, involvesMe);
+
+    if (!involvesMe) {
+      // Negociação dos outros: só um traço discreto.
+      const line = new Graphics();
+      this.fxLayer.addChild(line);
+      let life = 0.8;
+      this.effects.push({
+        node: line,
+        update: (dt) => {
+          life -= dt;
+          line.clear();
+          if (life <= 0) return false;
+          const grow = Math.min(1, (0.8 - life) * 4);
+          line.moveTo(a.dx, a.dy).lineTo(a.dx + (b.dx - a.dx) * grow, a.dy + (b.dy - a.dy) * grow).stroke({ width: 1.25, color, alpha: Math.min(1, life * 2) * 0.45 });
+          return true;
+        },
+      });
+      flash(n.a, n.ma);
+      flash(n.b, n.mb);
       return;
     }
-    this.floatText(a.dx, a.dy - radiusFor(a.wealth), fmtDelta(n.da), n.da > 0 ? COOP : n.da < 0 ? DEFECT : REFUSE, n.a === selfSid);
-    this.floatText(b.dx, b.dy - radiusFor(b.wealth), fmtDelta(n.db), n.db > 0 ? COOP : n.db < 0 ? DEFECT : REFUSE, n.b === selfSid);
+
+    // Sua negociação: o traço cresce, os dois "pensam" (?) e as escolhas viram ao mesmo tempo.
+    const meIsA = n.a === selfSid;
+    const otherSid = meIsA ? n.b : n.a;
+    this.met.set(otherSid, performance.now() / 1000 + 6);
+    const mine = meIsA ? n.ma : n.mb, theirs = meIsA ? n.mb : n.ma;
+    const node = new Container();
+    const line = new Graphics();
+    const label = (who: Entity) => {
+      const t = new Text({ text: '?', style: { fontFamily: FONT, fontSize: 40, fontStyle: 'italic', fill: 0xece6e2, stroke: { color: 0x0c0c0c, width: 6 } } });
+      t.anchor.set(0.5);
+      t.scale.set(0.5);
+      node.addChild(t);
+      return { t, who };
+    };
+    node.addChild(line);
+    const la = label(a), lb = label(b);
+    this.fxLayer.addChild(node);
+    const REVEAL = 0.55, END = 1.5;
+    let time = 0;
+    let revealed = false;
+    const letter = (m: string) => (m === 'C' ? 'C' : m === 'D' ? 'T' : m === 'R' ? 'R' : '·');
+    const tint = (m: string) => (m === 'C' ? COOP : m === 'D' ? DEFECT : REFUSE);
+    this.effects.push({
+      node,
+      update: (dt) => {
+        time += dt;
+        if (time >= END) return false;
+        line.clear();
+        const grow = Math.min(1, time / 0.25);
+        const fade = time > END - 0.5 ? (END - time) / 0.5 : 1;
+        line.moveTo(a.dx, a.dy).lineTo(a.dx + (b.dx - a.dx) * grow, a.dy + (b.dy - a.dy) * grow)
+          .stroke({ width: 2.5, color: revealed ? color : 0xece6e2, alpha: fade * (revealed ? 0.95 : 0.5) });
+        if (revealed && !refused) line.circle((a.dx + b.dx) / 2, (a.dy + b.dy) / 2, 4 + (time - REVEAL) * 30).stroke({ width: 1.5, color, alpha: fade * 0.6 });
+        for (const [l, m] of [[la, n.ma], [lb, n.mb]] as const) {
+          l.t.position.set(l.who.dx, l.who.dy - radiusFor(l.who.wealth) - 12);
+          if (!revealed) {
+            l.t.alpha = Math.min(1, time / 0.2) * (0.55 + 0.45 * Math.abs(Math.sin(time * 9)));
+          } else {
+            // "vira a carta": escala horizontal volta de 0 a 1
+            const k = Math.min(1, (time - REVEAL) / 0.15);
+            l.t.scale.set(0.5 * k, 0.5);
+            l.t.alpha = fade;
+            if (l.t.text !== letter(m)) { l.t.text = letter(m); l.t.style.fill = tint(m); }
+          }
+        }
+        if (!revealed && time >= REVEAL) {
+          revealed = true;
+          flash(n.a, n.ma);
+          flash(n.b, n.mb);
+          // som e rede de confiança
+          if (refused) play('refuse');
+          else if (mine === 'C' && theirs === 'C') play('cc');
+          else if (mine === 'C') play('betrayed');
+          else if (theirs === 'C') play('betrayer');
+          else play('dd');
+          const tr = this.trust.get(otherSid);
+          if (!refused) {
+            if (mine === 'C' && theirs === 'C') {
+              const nt = tr ?? { streak: 0, pulse: 0 };
+              nt.streak++;
+              nt.pulse = nt.streak >= TRUST_MIN ? 1 : 0;
+              this.trust.set(otherSid, nt);
+            } else if (tr) {
+              if (tr.streak >= TRUST_MIN) { this.breakLine(a, b); play('break'); }
+              this.trust.delete(otherSid);
+            }
+          }
+          if (!refused) {
+            this.floatText(a.dx, a.dy - radiusFor(a.wealth) - 26, fmtDelta(n.da), n.da > 0 ? COOP : n.da < 0 ? DEFECT : REFUSE, meIsA);
+            this.floatText(b.dx, b.dy - radiusFor(b.wealth) - 26, fmtDelta(n.db), n.db > 0 ? COOP : n.db < 0 ? DEFECT : REFUSE, !meIsA);
+          }
+        }
+        return true;
+      },
+    });
   }
 
   private floatText(x: number, y: number, text: string, color: number, big: boolean) {

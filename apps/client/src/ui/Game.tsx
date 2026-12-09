@@ -9,6 +9,7 @@ import { HowToPlay } from './HowToPlay';
 import { InspectCard, fmt, selectAgent } from './Panels';
 import { AlliancesScene, Leaderboard } from './Scenes';
 import { StrategyEditor } from './StrategyEditor';
+import { isMuted, setMuted } from '../world/sound';
 
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
 
@@ -21,6 +22,7 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
   const [editing, setEditing] = useState(false);
   const [help, setHelp] = useState(false);
   const [alliances, setAlliances] = useState(false);
+  const [mute, setMute] = useState(isMuted());
   const [admin, setAdmin] = useState(false);
   const [following, setFollowing] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
@@ -119,6 +121,7 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
         <button onClick={() => setEditing(true)}>estratégia</button>
         <button onClick={() => setAlliances(true)}>alianças</button>
         <button onClick={() => setHelp(true)}>regras</button>
+        <button onClick={() => { setMuted(!mute); setMute(!mute); }}>{mute ? 'sem som' : 'som'}</button>
         {me.isAdmin && <button onClick={() => setAdmin(true)}>admin</button>}
         <button onClick={onLogout}>sair</button>
       </nav>
