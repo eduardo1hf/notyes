@@ -6,24 +6,23 @@ import { store, useGame } from '../store';
 import { WorldRenderer } from '../world/renderer';
 import { AdminPanel } from './AdminPanel';
 import { HowToPlay } from './HowToPlay';
-import { AlliancesPanel, InspectCard, NegotiationsPanel, RankingPanel, WealthChart, fmt, selectAgent } from './Panels';
+import { InspectCard, fmt, selectAgent } from './Panels';
+import { RankingScene } from './Scenes';
 import { StrategyEditor } from './StrategyEditor';
-import { M } from './Glyph';
 
-type Tab = 'neg' | 'rank' | 'al' | 'chart';
-
+/** O jogo: o mundo em tela cheia, um número (sua riqueza) e quatro palavras. Nada mais fixo na tela. */
 export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: Me; strategy: Strategy; token: string; onLogout: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<WorldRenderer | null>(null);
   const conn = useRef<Connection | null>(null);
   const [strategy, setStrategy] = useState(initialStrategy);
   const [editing, setEditing] = useState(false);
-  const [help, setHelp] = useState(() => !localStorage.getItem('pacto.helpSeen'));
+  const [help, setHelp] = useState(false);
+  const [ranking, setRanking] = useState(false);
   const [admin, setAdmin] = useState(false);
-  const [tab, setTab] = useState<Tab>('neg');
-  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 800);
   const [following, setFollowing] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
+  const [hint, setHint] = useState(() => !localStorage.getItem('pacto.hintSeen'));
   const self = useGame((s) => s.self);
   const connected = useGame((s) => s.connected);
   const selectedId = useGame((s) => s.selectedId);
@@ -49,7 +48,12 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
     };
   }, [token]);
 
-  // atualiza a ficha do personagem selecionado periodicamente
+  useEffect(() => {
+    if (!hint) return;
+    const t = setTimeout(() => { setHint(false); localStorage.setItem('pacto.hintSeen', '1'); }, 9000);
+    return () => clearTimeout(t);
+  }, [hint]);
+
   useEffect(() => {
     if (!selectedId) return;
     conn.current?.send({ type: 'inspect', id: selectedId });
@@ -57,78 +61,46 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
     return () => clearInterval(t);
   }, [selectedId]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest('input, select, textarea')) return;
+      if (e.key === 'Escape') { selectAgent(null); setRanking(false); }
+      if (editing || help || admin) return;
+      if (e.key === 'e') setEditing(true);
+      if (e.key === 'r') setRanking((v) => !v);
+      if (e.key === ' ') { e.preventDefault(); renderer.current?.followSelf(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editing, help, admin]);
+
   const select = (id: string) => {
     selectAgent(id);
     conn.current?.send({ type: 'inspect', id });
   };
 
-  const stats = self?.stats;
-  const coopPct = stats && stats.coop + stats.defect > 0 ? (stats.coop / (stats.coop + stats.defect)) * 100 : 50;
-
   return (
     <div className="game">
       <div className="world" ref={host} />
 
-      <header className="hud">
-        <div className="brand">Pacto</div>
-        <div className="hud-stat wealth" title="Sua riqueza">
-          <span className="label">Riqueza</span>
-          <b>{self ? fmt(self.wealth) : '—'}</b>
-          {self?.seedLocked && <span className="seed" title="Seus primeiros pontos estão protegidos contra exploração">semente protegida</span>}
-        </div>
-        <div className="hud-stat" title="Posição no ranking mundial">
-          <span className="label">Ranking</span>
-          <b>#{self?.rank ?? '—'}<small>/{self?.population ?? '—'}</small></b>
-        </div>
-        <div className="hud-stat coopbar" title="Suas decisões: cooperação × traição">
-          <span className="label"><M m="C" /> {stats?.coop ?? 0}&ensp;<M m="D" /> {stats?.defect ?? 0}&ensp;<M m="R" /> {stats?.refuse ?? 0}</span>
-          <div className="bar"><i style={{ width: `${coopPct}%` }} /></div>
-        </div>
-        <div className="hud-actions">
-          <button className="btn primary" onClick={() => setEditing(true)}>Estratégia</button>
-          <button className="btn ghost" onClick={() => setHelp(true)} title="Como jogar">Regras</button>
-          {me.isAdmin && <button className="btn ghost" onClick={() => setAdmin(true)} title="Administração">Admin</button>}
-          <button className="btn ghost" onClick={onLogout} title="Sair">Sair</button>
-        </div>
-      </header>
+      <nav className="menu">
+        <button onClick={() => setEditing(true)}>estratégia</button>
+        <button onClick={() => setRanking(true)}>ranking</button>
+        <button onClick={() => setHelp(true)}>regras</button>
+        {me.isAdmin && <button onClick={() => setAdmin(true)}>admin</button>}
+        <button onClick={onLogout}>sair</button>
+      </nav>
 
-      {!connected && <div className="conn">Conectando ao mundo…</div>}
+      <Wealth value={self?.wealth} />
 
-      <div className="strategy-chip" onClick={() => setEditing(true)} title="Editar estratégia">
-        <span className="hint">estratégia</span> {strategy.name}
-      </div>
-
-      <aside className={`panel ${panelOpen ? 'open' : ''}`}>
-        <button className="panel-toggle" onClick={() => setPanelOpen(!panelOpen)}>{panelOpen ? 'Fechar painel' : 'Abrir painel'}</button>
-        <nav className="tabs">
-          <button className={tab === 'neg' ? 'on' : ''} onClick={() => setTab('neg')}>Negociações</button>
-          <button className={tab === 'rank' ? 'on' : ''} onClick={() => setTab('rank')}>Ranking</button>
-          <button className={tab === 'al' ? 'on' : ''} onClick={() => setTab('al')}>Alianças</button>
-          <button className={`only-mobile ${tab === 'chart' ? 'on' : ''}`} onClick={() => setTab('chart')}>Gráfico</button>
-        </nav>
-        <div className="panel-body">
-          {tab === 'neg' && <NegotiationsPanel onSelect={select} />}
-          {tab === 'rank' && <RankingPanel onSelect={select} />}
-          {tab === 'al' && <AlliancesPanel />}
-          {tab === 'chart' && <div className="pad"><WealthChart height={140} /></div>}
-        </div>
-      </aside>
-
-      <div className="chart-card card only-desktop">
-        <div className="card-title">riqueza <i>w</i>(<i>t</i>)</div>
-        <WealthChart />
-      </div>
+      {!connected && <div className="note">conectando…</div>}
+      {connected && hint && <div className="note">Seu personagem é o círculo azul. Ele decide sozinho; você muda como ele pensa em <button onClick={() => setEditing(true)}>estratégia</button>.</div>}
+      {connected && !hint && !following && <button className="note recenter" onClick={() => renderer.current?.followSelf()}>voltar para mim</button>}
 
       {selectedId && <InspectCard onClose={() => selectAgent(null)} />}
-
-      <div className="zoom">
-        <button onClick={() => renderer.current?.zoomBy(1.25)} aria-label="Aproximar">+</button>
-        <button onClick={() => renderer.current?.zoomBy(0.8)} aria-label="Afastar">−</button>
-        <button className={following ? 'on' : ''} onClick={() => renderer.current?.followSelf()} aria-label="Seguir meu personagem" title="Seguir meu personagem">◎</button>
-      </div>
-
       {toast && <div className="toast" onAnimationEnd={() => setToast(null)}>{toast}</div>}
 
+      {ranking && <RankingScene onClose={() => setRanking(false)} onSelect={(id) => { setRanking(false); select(id); }} />}
       {editing && (
         <StrategyEditor
           initial={strategy}
@@ -136,12 +108,39 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
           onSaved={(s) => {
             setStrategy(s);
             setEditing(false);
-            setToast('Estratégia aplicada. Seu personagem já está usando as novas regras.');
+            setToast('Estratégia aplicada.');
           }}
         />
       )}
-      {help && <HowToPlay onClose={() => { setHelp(false); localStorage.setItem('pacto.helpSeen', '1'); }} />}
+      {help && <HowToPlay onClose={() => setHelp(false)} />}
       {admin && <AdminPanel onClose={() => setAdmin(false)} />}
     </div>
   );
+}
+
+/** A riqueza como um único número que conta até o valor novo. */
+function Wealth({ value }: { value?: number }) {
+  const [shown, setShown] = useState(value ?? 0);
+  const [dir, setDir] = useState<0 | 1 | -1>(0);
+  const cur = useRef(shown);
+  useEffect(() => {
+    if (value === undefined) return;
+    const from = cur.current, to = value;
+    if (Math.abs(to - from) < 0.005) return;
+    setDir(to > from ? 1 : -1);
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / 600);
+      const e = 1 - (1 - k) ** 3;
+      cur.current = from + (to - from) * e;
+      setShown(cur.current);
+      if (k < 1) raf = requestAnimationFrame(step);
+      else setDir(0);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  if (value === undefined) return null;
+  return <div className={`wealth ${dir > 0 ? 'up' : dir < 0 ? 'down' : ''}`} title="sua riqueza">{fmt(shown)}</div>;
 }

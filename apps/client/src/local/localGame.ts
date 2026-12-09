@@ -5,11 +5,9 @@
  */
 import {
   AllianceError, DEFAULT_CONFIG, FLAG_BOT, FLAG_COOLDOWN, FLAG_SELF, PRESETS, World, cloneConfig, createRng, presetById, validateStrategy,
-  type ClientMsg, type MyNegotiation, type NegotiationEvent, type ServerMsg, type Strategy,
+  pickName, type ClientMsg, type MyNegotiation, type NegotiationEvent, type ServerMsg, type Strategy,
 } from '@pacto/core';
 
-const ANIMALS = ['Capivara', 'Tucano', 'Jaguar', 'Arara', 'Lontra', 'Quati', 'Tatu', 'Mico', 'Boto', 'Sabia', 'Gaviao', 'Coruja', 'Raposa', 'Lobo', 'Ema', 'Jabuti', 'Tamandua', 'Sagui'];
-const ADJ = ['Leal', 'Astuto', 'Sereno', 'Veloz', 'Sabio', 'Ousado', 'Calmo', 'Esperto', 'Gentil', 'Sombrio', 'Feliz', 'Bravo'];
 const COLORS = [0xf2a541, 0x6c8cff, 0x4cc9a0, 0xe86a92, 0xa77bf3, 0x5bc0eb, 0xf25f5c, 0x9bc53d];
 const WEIGHTS: Record<string, number> = {
   'always-cooperate': 3, 'always-defect': 3, 'tit-for-tat': 3, 'grim-trigger': 2, random: 2, pavlov: 2, 'generous-tft': 2,
@@ -42,9 +40,10 @@ export class LocalGame {
     cfg.antiAbuse.seedUnlockMinutes = 5;
     cfg.antiAbuse.seedUnlockPartners = 5;
     this.world = new World(cfg, { seed: this.rng.int(2 ** 31), startTime: Date.now() / 1000 - 300 }); // o aquecimento abaixo avança 5 min
+    const usedNames = new Set<string>([playerName]);
     for (let i = 0; i < 90; i++) {
       const tag = this.pickPreset();
-      const name = `${ANIMALS[this.rng.int(ANIMALS.length)]}${ADJ[this.rng.int(ADJ.length)]}${i}`.slice(0, 16);
+      const name = pickName(this.rng, usedNames);
       this.add('b' + i, name, presetById(tag)!.strategy, true, this.rng.int(8), tag);
     }
     const bots = [...this.world.agents.values()].filter((a) => a.isBot);

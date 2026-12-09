@@ -1,12 +1,10 @@
-import { PRESETS, type Rng } from '@pacto/core';
+import { NAMES, PRESETS, type Rng } from '@pacto/core';
 
-const ANIMALS = ['Capivara', 'Tucano', 'Jaguar', 'Arara', 'Lontra', 'Quati', 'Tatu', 'Mico', 'Boto', 'Sabiá', 'Gavião', 'Coruja', 'Raposa', 'Lobo', 'Ema', 'Jabuti', 'Preguiça', 'Tamanduá', 'Sagui', 'Bem-te-vi'];
-const ADJ = ['Leal', 'Astuto', 'Sereno', 'Veloz', 'Sábio', 'Ousado', 'Calmo', 'Esperto', 'Gentil', 'Sombrio', 'Feliz', 'Bravo'];
-
-export function botName(rng: Rng, i: number): string {
-  const a = ANIMALS[rng.int(ANIMALS.length)].replace(/[^\p{L}]/gu, '');
-  const b = ADJ[rng.int(ADJ.length)];
-  return `${a}${b}${i}`.slice(0, 16);
+/** Nome do i-ésimo bot: nomes humanos curtos; depois do fim da lista, com inicial ("Ana B."). */
+export function botName(_rng: Rng, i: number): string {
+  const base = NAMES[i % NAMES.length];
+  const round = Math.floor(i / NAMES.length);
+  return round === 0 ? base : `${base} ${'BCDEFGHIJLMNOPRSTV'[(round - 1) % 18]}.`;
 }
 
 /** Distribuição inicial de estratégias dos bots (todas as predefinidas, exceto "Recluso" que é rara). */

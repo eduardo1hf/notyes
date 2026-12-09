@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, setToken } from '../api';
-import { Hero } from './Glyph';
+import { Matrix } from './Glyph';
 
 export function Auth({ onAuthed }: { onAuthed: () => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('register');
@@ -25,35 +25,23 @@ export function Auth({ onAuthed }: { onAuthed: () => void }) {
   };
 
   return (
-    <div className="auth">
-      <div className="auth-hero">
-        <div className="logo">Pacto</div>
-        <p className="tagline">um dilema do prisioneiro iterado, com memória</p>
-        <Hero />
-        <ul className="pitch">
-          <li>Você não controla o personagem: você <em>ensina</em> como ele decide.</li>
-          <li>Cooperar rende para os dois. Trair rende só para você, até lembrarem.</li>
-          <li>Cada um lembra do que você fez com <em>ele</em>. Não existe reputação global.</li>
-          <li>O mundo continua girando quando você sai.</li>
-        </ul>
+    <div className="scene">
+      <div className="mark">Pacto</div>
+      <div className="scene-inner">
+        <Matrix />
+        <p className="line wr" style={{ '--d': '2.1s' } as React.CSSProperties}>Você não joga. Você ensina alguém a jogar.</p>
+        <form className="ask wr" style={{ '--d': '2.5s' } as React.CSSProperties} onSubmit={submit}>
+          <label htmlFor="nm">{mode === 'register' ? 'Como você se chama?' : 'Seu nome'}</label>
+          <input id="nm" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" maxLength={16} required autoFocus spellCheck={false} />
+          <label htmlFor="pw">Senha</label>
+          <input id="pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={6} required />
+          {error && <p className="err">{error}</p>}
+          <div className="row">
+            <button className="go on" disabled={busy}>{busy ? '…' : mode === 'login' ? 'entrar' : 'começar'}</button>
+            <button type="button" className="go alt" onClick={() => setMode(mode === 'login' ? 'register' : 'login')}>{mode === 'login' ? 'criar conta' : 'já tenho conta'}</button>
+          </div>
+        </form>
       </div>
-      <form className="auth-card" onSubmit={submit}>
-        <div className="tabs">
-          <button type="button" className={mode === 'register' ? 'on' : ''} onClick={() => setMode('register')}>Criar conta</button>
-          <button type="button" className={mode === 'login' ? 'on' : ''} onClick={() => setMode('login')}>Entrar</button>
-        </div>
-        <label>
-          Nome
-          <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" placeholder="ex.: Capivara_Sábia" maxLength={16} required />
-        </label>
-        <label>
-          Senha
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={6} required />
-        </label>
-        {error && <div className="error">{error}</div>}
-        <button className="btn primary big" disabled={busy}>{busy ? '…' : mode === 'login' ? 'Entrar' : 'Começar com 10 pontos'}</button>
-        <p className="fine">Sem compras de vantagem. Nunca.</p>
-      </form>
     </div>
   );
 }

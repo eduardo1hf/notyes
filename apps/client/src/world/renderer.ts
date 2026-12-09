@@ -5,6 +5,7 @@ import { store, type Entity } from '../store';
 /** Paleta cosmética (skins). Puramente visual: monetização futura sem efeito econômico. */
 // Paleta do Manim. Verde e vermelho ficam reservados para cooperação e traição.
 export const SKINS = [0x58c4dd, 0x5cd0b3, 0x9a72ac, 0xc55f73, 0x236b8e, 0xe1a158, 0x9cdceb, 0xa6cf8c];
+const SELF = 0x58c4dd, OTHER = 0x9a9a9a;
 const COOP = 0x83c167, DEFECT = 0xfc6255, MIXED = 0xf0ac5f, REFUSE = 0x888888;
 const FONT = "'CMU Serif', 'Latin Modern Roman', Georgia, serif";
 
@@ -57,6 +58,9 @@ export class WorldRenderer {
   private lastView = '';
   private lastViewAt = 0;
   private bgSize = '';
+  private hoverSid: number | null = null;
+  /** Quem negociou comigo há pouco: o nome aparece por alguns segundos. */
+  private met = new Map<number, number>();
 
   async init(host: HTMLElement) {
     await this.app.init({ resizeTo: host, background: '#0c0c0c', antialias: true, resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true });
@@ -91,17 +95,10 @@ export class WorldRenderer {
     const key = `${width}x${height}`;
     if (key === this.bgSize) return;
     this.bgSize = key;
-    // Plano cartesiano no estilo NumberPlane do Manim.
+    // Fundo vazio. Só os dois eixos, quase invisíveis, para dar orientação.
     const g = this.bg.clear();
     g.rect(0, 0, width, height).fill(0x0c0c0c);
-    for (let x = 0; x <= width; x += 50) if (x % 200) g.moveTo(x, 0).lineTo(x, height);
-    for (let y = 0; y <= height; y += 50) if (y % 200) g.moveTo(0, y).lineTo(width, y);
-    g.stroke({ width: 1, color: 0x29abca, alpha: 0.1 });
-    for (let x = 0; x <= width; x += 200) g.moveTo(x, 0).lineTo(x, height);
-    for (let y = 0; y <= height; y += 200) g.moveTo(0, y).lineTo(width, y);
-    g.stroke({ width: 1.5, color: 0x29abca, alpha: 0.35 });
-    g.moveTo(width / 2, 0).lineTo(width / 2, height).moveTo(0, height / 2).lineTo(width, height / 2).stroke({ width: 2, color: 0xece6e2, alpha: 0.5 });
-    g.rect(0, 0, width, height).stroke({ width: 2, color: 0xece6e2, alpha: 0.6 });
+    g.moveTo(width / 2, 0).lineTo(width / 2, height).moveTo(0, height / 2).lineTo(width, height / 2).stroke({ width: 1, color: 0xece6e2, alpha: 0.12 });
   }
 
   zoomBy(f: number, sx?: number, sy?: number) {
@@ -143,7 +140,10 @@ export class WorldRenderer {
   };
 
   private onMove = (e: FederatedPointerEvent) => {
-    if (!this.pointers.has(e.pointerId)) return;
+    if (!this.pointers.has(e.pointerId)) {
+      if (e.pointerType === 'mouse') this.hoverSid = this.nearest(e.global.x, e.global.y)?.sid ?? null;
+      return;
+    }
     this.pointers.set(e.pointerId, { x: e.global.x, y: e.global.y });
     if (this.pinchStart && this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()];
@@ -175,6 +175,12 @@ export class WorldRenderer {
   };
 
   private pick(sx: number, sy: number) {
+    const best = this.nearest(sx, sy);
+    const id = best ? store.meta.get(best.sid)?.id ?? null : null;
+    this.onSelect(id);
+  }
+
+  private nearest(sx: number, sy: number): Entity | null {
     const p = this.screenToWorld(sx, sy);
     let best: Entity | null = null;
     let bestD = Infinity;
@@ -186,8 +192,7 @@ export class WorldRenderer {
         bestD = d;
       }
     }
-    const id = best ? store.meta.get(best.sid)?.id ?? null : null;
-    this.onSelect(id);
+    return best;
   }
 
   private spriteFor(e: Entity): Sprite2 {
@@ -213,7 +218,6 @@ export class WorldRenderer {
     const s = this.app.screen;
     const selfSid = store.state.self?.sid;
     const k = 1 - Math.exp(-dt * 8);
-    const allianceColors = store.state.alliances;
     const selectedSid = store.state.selectedId ? store.sidById.get(store.state.selectedId) : undefined;
 
     for (const e of store.entities.values()) {
@@ -237,7 +241,6 @@ export class WorldRenderer {
     // eventos de negociação → efeitos
     for (const n of store.negQueue.splice(0)) this.spawnNegotiation(n, selfSid);
 
-    const showLabels = this.cam.zoom > 0.55;
     const t = performance.now() / 1000;
     for (const [sid, sp] of this.sprites) {
       const e = store.entities.get(sid);
@@ -253,42 +256,36 @@ export class WorldRenderer {
       const r = sp.r;
       sp.root.position.set(e.dx, e.dy);
       sp.body.scale.set(r / 64);
-      let tint = SKINS[e.skin % SKINS.length];
+      let tint = isSelf ? SELF : OTHER;
       if (sp.flash > 0) {
         sp.flash = Math.max(0, sp.flash - dt * 2.2);
         tint = lerpColor(tint, sp.flashColor, sp.flash);
       }
       sp.body.tint = tint;
-      const al = e.alliance >= 0 ? allianceColors.find((a) => a.idx === e.alliance) : undefined;
-      sp.ring.visible = !!al;
-      if (al) {
-        sp.ring.tint = al.color;
-        sp.ring.scale.set((r + 5) / 64);
-      }
+      sp.body.alpha = isSelf ? 1 : 0.45 + 0.55 * sp.flash; // os outros ficam ao fundo; acendem ao negociar
+      sp.ring.visible = false;
       const sid = e.sid;
       const selected = sid === selectedSid;
-      sp.selfRing.visible = isSelf || selected;
-      if (sp.selfRing.visible) {
-        const pulse = isSelf ? 1 + Math.sin(t * 4) * 0.06 : 1;
-        sp.selfRing.scale.set(((r + 10) / 64) * pulse);
-        sp.selfRing.tint = isSelf ? 0xece6e2 : 0xf7d96f;
-        sp.selfRing.alpha = isSelf ? 0.9 : 0.8;
+      sp.selfRing.visible = selected;
+      if (selected) {
+        sp.selfRing.scale.set((r + 8) / 64);
+        sp.selfRing.tint = 0xece6e2;
+        sp.selfRing.alpha = 0.7;
       }
-      const wantLabel = showLabels || isSelf || selected;
-      if (wantLabel) {
+      // Nomes só quando importam: selecionado, sob o mouse, ou quem acabou de negociar com você.
+      const metLeft = (this.met.get(sid) ?? 0) - t;
+      const labelAlpha = isSelf ? 0 : selected || sid === this.hoverSid ? 1 : metLeft > 0 ? Math.min(1, metLeft / 1.5) : 0;
+      if (labelAlpha > 0) {
         if (!sp.label) {
           const m = store.meta.get(sid);
-          sp.label = new Text({
-            text: m?.name ?? '?',
-            style: { fontFamily: FONT, fontSize: 24, fill: 0xece6e2, fontStyle: isSelf ? 'normal' : 'italic' },
-          });
+          sp.label = new Text({ text: m?.name ?? '?', style: { fontFamily: FONT, fontSize: 26, fill: 0xece6e2, fontStyle: 'italic' } });
           sp.label.anchor.set(0.5, 0);
           sp.label.scale.set(0.5);
           sp.root.addChild(sp.label);
         }
         sp.label.visible = true;
         sp.label.y = r + 6;
-        sp.label.alpha = isSelf || selected ? 1 : 0.75;
+        sp.label.alpha = labelAlpha * 0.9;
       } else if (sp.label) sp.label.visible = false;
       sp.root.zIndex = isSelf ? 1e9 : r;
     }
@@ -315,6 +312,7 @@ export class WorldRenderer {
     const a = store.entities.get(n.a), b = store.entities.get(n.b);
     if (!a || !b) return;
     const involvesMe = n.a === selfSid || n.b === selfSid;
+    if (involvesMe) this.met.set(n.a === selfSid ? n.b : n.a, performance.now() / 1000 + 6);
     const refused = n.ma === 'R' || n.mb === 'R';
     const color = refused ? REFUSE : n.ma === 'C' && n.mb === 'C' ? COOP : n.ma === 'D' && n.mb === 'D' ? DEFECT : MIXED;
     // linha entre os dois
@@ -335,8 +333,8 @@ export class WorldRenderer {
         const grow = Math.min(1, (1 - al) * 3.5);
         const ex = a.dx + (b.dx - a.dx) * grow, ey = a.dy + (b.dy - a.dy) * grow;
         const fade = al < 0.5 ? al * 2 : 1;
-        line.moveTo(a.dx, a.dy).lineTo(ex, ey).stroke({ width: involvesMe ? 3 : 2, color, alpha: fade * 0.95 });
-        if (!refused && grow >= 1) line.circle((a.dx + b.dx) / 2, (a.dy + b.dy) / 2, 4 + (1 - al) * 22).stroke({ width: 1.5, color, alpha: fade * 0.6 });
+        line.moveTo(a.dx, a.dy).lineTo(ex, ey).stroke({ width: involvesMe ? 2.5 : 1.25, color, alpha: fade * (involvesMe ? 0.95 : 0.45) });
+        if (involvesMe && !refused && grow >= 1) line.circle((a.dx + b.dx) / 2, (a.dy + b.dy) / 2, 4 + (1 - al) * 22).stroke({ width: 1.5, color, alpha: fade * 0.6 });
         return true;
       },
     });
@@ -349,6 +347,7 @@ export class WorldRenderer {
     };
     flash(n.a, n.ma);
     flash(n.b, n.mb);
+    if (!involvesMe) return; // números só nas suas negociações
     if (refused) {
       this.floatText(a.dx, a.dy - radiusFor(a.wealth), n.ma === 'R' ? 'R' : '', REFUSE, involvesMe);
       this.floatText(b.dx, b.dy - radiusFor(b.wealth), n.mb === 'R' ? 'R' : '', REFUSE, involvesMe);

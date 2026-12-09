@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { EventMove } from '@pacto/core';
 
 /** Decisão como letra matemática colorida: C (cooperou), T (traiu), R (recusou). */
@@ -7,20 +8,23 @@ export function M({ m }: { m: EventMove | 'C' | 'D' | 'R' }) {
   return <i className={`mv ${cls}`} title={m === 'C' ? 'cooperou' : m === 'D' ? 'traiu' : 'recusou'}>{m === 'D' ? 'T' : m}</i>;
 }
 
-/** Ilustração da tela inicial: a matriz de pagamentos, composta como num quadro. */
-export function Hero() {
+const d = (s: number) => ({ '--d': `${s}s` }) as CSSProperties;
+
+/** A matriz de pagamentos, escrita na tela como numa cena do Manim. Linha = você, coluna = o outro. */
+export function Matrix() {
   return (
-    <svg className="hero" viewBox="0 0 420 210" role="img" aria-label="Matriz de pagamentos do dilema do prisioneiro">
-      <text x="200" y="40" className="h-lab coop">B coopera</text>
-      <text x="330" y="40" className="h-lab def">B trai</text>
-      <text x="14" y="104" className="h-lab coop">A coopera</text>
-      <text x="14" y="168" className="h-lab def">A trai</text>
-      <path className="bracket" d="M150 66 h-8 v126 h8 M378 66 h8 v126 h-8" />
-      <text x="205" y="108" className="h-cell">(1, 1)</text>
-      <text x="320" y="108" className="h-cell">(−2, 2)</text>
-      <text x="205" y="172" className="h-cell">(2, −2)</text>
-      <text x="320" y="172" className="h-cell">(0, 0)</text>
-      <circle cx="190" cy="100" r="34" className="h-ring coop" />
+    <svg className="mx" viewBox="0 0 480 215" role="img" aria-label="Se os dois cooperam, ganham 1 cada. Se você trai quem coopera, ganha 2 e ele perde 2. Se os dois traem, ninguém ganha.">
+      <path className="draw" pathLength={1} style={d(0)} d="M160 58 h-10 v138 h10" />
+      <path className="draw" pathLength={1} style={d(0)} d="M440 58 h10 v138 h-10" />
+      <text className="cell wr" style={d(0.35)} x="230" y="112">(1, 1)</text>
+      <text className="cell wr" style={d(0.5)} x="370" y="112">(−2, 2)</text>
+      <text className="cell wr" style={d(0.65)} x="230" y="172">(2, −2)</text>
+      <text className="cell wr" style={d(0.8)} x="370" y="172">(0, 0)</text>
+      <text className="lab coop wr" style={d(1.05)} x="230" y="34">ele coopera</text>
+      <text className="lab def wr" style={d(1.15)} x="370" y="34">ele trai</text>
+      <text className="lab coop wr end" style={d(1.25)} x="132" y="112">eu coopero</text>
+      <text className="lab def wr end" style={d(1.35)} x="132" y="172">eu traio</text>
+      <circle className="draw ring" pathLength={1} style={d(1.6)} cx="230" cy="105" r="40" transform="rotate(-90 230 105)" />
     </svg>
   );
 }

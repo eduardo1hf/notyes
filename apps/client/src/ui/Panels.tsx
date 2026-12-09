@@ -128,7 +128,7 @@ export function AlliancesPanel() {
           <button className="btn primary small">Criar</button>
         </form>
       )}
-      {pending.length > 0 && <p className="hint">⏳ Pedido enviado para: {pending.map((p) => p.name).join(', ')}</p>}
+      {pending.length > 0 && <p className="hint">Pedido enviado para: {pending.map((p) => p.name).join(', ')}</p>}
       <h5>Todas as alianças</h5>
       <ul className="alliance-list">
         {list.sort((a, b) => b.members.reduce((s, m) => s + m.wealth, 0) - a.members.reduce((s, m) => s + m.wealth, 0)).map((a) => (
@@ -169,42 +169,22 @@ export function WealthChart({ height = 90 }: { height?: number }) {
   );
 }
 
+/** Ficha de outro personagem: só o que você sabe dele, numa frase. */
 export function InspectCard({ onClose }: { onClose: () => void }) {
   const info = useGame((s) => s.inspect);
   const selfId = useGame((s) => s.selfId);
-  const alliances = useGame((s) => s.alliances);
-  if (!info) return <div className="inspect card"><p className="hint">Carregando…</p></div>;
+  if (!info) return null;
   const m = info.memory;
-  const al = alliances.find((a) => a.id === info.allianceId);
   const isMe = info.id === selfId;
+  let line: React.ReactNode;
+  if (isMe) line = 'É você.';
+  else if (!m || m.n + m.refusals === 0) line = 'Vocês nunca negociaram.';
+  else line = <>Vocês negociaram {m.n} {m.n === 1 ? 'vez' : 'vezes'}. {m.n === 1 ? (m.coop ? 'Cooperou.' : 'Traiu.') : <>Cooperou em {m.coop}.</>}</>;
   return (
-    <div className="inspect card">
-      <header>
-        <b>{info.name}</b> {info.bot && <span className="badge">bot</span>} {isMe && <span className="badge me">você</span>}
-        <button className="icon-btn" onClick={onClose}>×</button>
-      </header>
-      <div className="inspect-wealth">{fmt(info.wealth)} <span className="hint">riqueza pública</span></div>
-      {al && <div className="hint"><i className="al-dot" style={{ color: hex(al.color) }} /> {al.name}</div>}
-      {isMe ? <p className="hint">Este é o seu personagem.</p> : !m || m.n + m.refusals === 0 ? (
-        <p className="hint">Vocês nunca negociaram. Você não sabe nada sobre a reputação dele.</p>
-      ) : (
-        <div className="memory">
-          <div className="mem-title">O que <b>você</b> sabe dele</div>
-          <div className="mem-grid">
-            <div><b>{m.n}</b><span>negociações</span></div>
-            <div className="pos"><b>{m.coop}</b><span>cooperou</span></div>
-            <div className="neg"><b>{m.defect}</b><span>traiu</span></div>
-            <div><b>{m.n ? Math.round((m.coop / m.n) * 100) : 0}%</b><span>confiança</span></div>
-            <div className={m.balance >= 0 ? 'pos' : 'neg'}><b>{m.balance >= 0 ? '+' : ''}{m.balance.toFixed(1)}</b><span>saldo da relação</span></div>
-            <div><b>{m.refusals}</b><span>recusou</span></div>
-          </div>
-          <div className="recent">
-            Últimas decisões dele: {m.recent.split('').map((c, i) => <i key={i} className={`dot ${c === 'C' ? 'cc' : 'dd'}`} title={c === 'C' ? 'cooperou' : 'traiu'} />)}
-          </div>
-          {m.lastTheirs && <div className="hint">Da última vez ele {m.lastTheirs === 'C' ? 'cooperou' : 'traiu'} e você {m.lastMine === 'C' ? 'cooperou' : 'traiu'}.</div>}
-        </div>
-      )}
-      <p className="fine">A estratégia dele é secreta. Você só vê o comportamento.</p>
+    <div className="inspect" onClick={onClose}>
+      <div className="who">{info.name} <span className="w">{fmt(info.wealth)}</span></div>
+      <div className="said">{line}</div>
+      {!isMe && m && m.recent && <div className="recent">{m.recent.split('').map((c, i) => <M key={i} m={c === 'C' ? 'C' : 'D'} />)}</div>}
     </div>
   );
 }
