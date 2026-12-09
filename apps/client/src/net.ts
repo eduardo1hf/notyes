@@ -1,5 +1,7 @@
 import type { ClientMsg, ServerMsg } from '@pacto/core';
 import { store } from './store';
+import { IS_LOCAL } from './api';
+import { local } from './local/localGame';
 
 /** Conexão WebSocket com reconexão automática (backoff exponencial). */
 export class Connection {
@@ -11,6 +13,10 @@ export class Connection {
   constructor(private token: string, private onAuthFail: () => void) {}
 
   connect() {
+    if (IS_LOCAL) {
+      local!.connect((m) => store.handle(m));
+      return;
+    }
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(this.token)}`);
     this.ws = ws;
@@ -36,11 +42,13 @@ export class Connection {
   }
 
   send(msg: ClientMsg) {
+    if (IS_LOCAL) return local?.onClientMsg(msg);
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
 
   close() {
     this.closed = true;
+    if (IS_LOCAL) local?.close();
     this.ws?.close();
   }
 }

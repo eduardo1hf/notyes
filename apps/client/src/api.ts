@@ -1,4 +1,7 @@
 import type { GameConfig, Strategy } from '@pacto/core';
+import { local } from './local/localGame';
+
+export const IS_LOCAL = import.meta.env.VITE_LOCAL === '1';
 
 const TOKEN_KEY = 'pacto.token';
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
@@ -44,7 +47,24 @@ export interface AllianceFull {
   requests: { id: string; name: string }[];
 }
 
-export const api = {
+const L = async <T>(fn: () => T): Promise<T> => fn();
+
+const localApi = {
+  saveStrategy: (strategy: Strategy) => L(() => ({ strategy: local!.setStrategy(strategy) })),
+  history: () => L(() => ({ history: local!.history })),
+  rules: () => L(() => {
+    const c = local!.world.config;
+    return { payoffs: c.economy.payoffs, startingWealth: c.economy.startingWealth, decayPerMinute: c.economy.decayPerMinute, decayFloor: c.economy.decayFloor, seedUnlockMinutes: c.antiAbuse.seedUnlockMinutes, seedUnlockPartners: c.antiAbuse.seedUnlockPartners };
+  }),
+  alliances: () => L(() => ({ alliances: local!.allianceList() as AllianceFull[] })),
+  createAlliance: (name: string, open: boolean) => L(() => ({ id: local!.createAlliance(name, open) })),
+  joinAlliance: (id: string) => L(() => ({ result: local!.allianceDo(() => local!.world.alliances.join(id, local!.selfId)) as 'joined' | 'requested' })),
+  allianceAction: (id: string, action: 'approve' | 'reject' | 'kick', playerId: string) => L(() => local!.allianceDo(() => local!.world.alliances[action](id, local!.selfId, playerId))),
+  leaveAlliance: () => L(() => local!.allianceDo(() => local!.world.alliances.leave(local!.selfId))),
+  logout: () => L(() => ({})),
+};
+
+const remoteApi = {
   register: (username: string, password: string) => call<{ token: string; player: Me }>('POST', '/auth/register', { username, password }),
   login: (username: string, password: string) => call<{ token: string; player: Me }>('POST', '/auth/login', { username, password }),
   logout: () => call('POST', '/auth/logout'),
@@ -62,3 +82,5 @@ export const api = {
   adminStats: () => call<any>('GET', '/admin/stats'),
   adminFlags: () => call<{ flags: any[] }>('GET', '/admin/flags'),
 };
+
+export const api: typeof remoteApi = IS_LOCAL ? ({ ...remoteApi, ...localApi } as any) : remoteApi;

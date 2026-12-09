@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
 import type { Strategy } from '@pacto/core';
-import { api, getToken, setToken, type Me } from './api';
+import { api, getToken, setToken, IS_LOCAL, type Me } from './api';
+import { LocalStart } from './ui/LocalStart';
 import { Auth } from './ui/Auth';
 import { Game } from './ui/Game';
 
 export function App() {
+  if (IS_LOCAL) return <LocalStart />;
+  return <OnlineApp />;
+}
+
+function OnlineApp() {
   const [session, setSession] = useState<{ me: Me; strategy: Strategy; token: string } | null>(null);
   const [loading, setLoading] = useState(true);
 

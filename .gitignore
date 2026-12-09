@@ -4,3 +4,4 @@ dist
 .env
 coverage
 tools/sim/out
+dist-local
