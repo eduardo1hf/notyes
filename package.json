@@ -1,0 +1,25 @@
+{
+  "name": "pacto",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Pacto \u2014 jogo multiplayer .io de teoria dos jogos",
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @pacto/server --filter @pacto/client dev",
+    "dev:server": "pnpm --filter @pacto/server dev",
+    "dev:client": "pnpm --filter @pacto/client dev",
+    "build": "pnpm --filter @pacto/server build && pnpm --filter @pacto/client build",
+    "start": "pnpm --filter @pacto/server start",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "sim": "pnpm --filter @pacto/sim sim"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

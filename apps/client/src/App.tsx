@@ -1,0 +1,36 @@
+import { useEffect, useState } from 'react';
+import type { Strategy } from '@pacto/core';
+import { api, getToken, setToken, type Me } from './api';
+import { Auth } from './ui/Auth';
+import { Game } from './ui/Game';
+
+export function App() {
+  const [session, setSession] = useState<{ me: Me; strategy: Strategy; token: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = async () => {
+    const token = getToken();
+    if (!token) return setLoading(false);
+    try {
+      const r = await api.me();
+      setSession({ me: r.player, strategy: r.strategy, token });
+    } catch {
+      setToken(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    load();
+  }, []);
+
+  const logout = () => {
+    api.logout().catch(() => {});
+    setToken(null);
+    setSession(null);
+  };
+
+  if (loading) return <div className="splash">🤝</div>;
+  if (!session) return <Auth onAuthed={load} />;
+  return <Game key={session.token} me={session.me} strategy={session.strategy} token={session.token} onLogout={logout} />;
+}

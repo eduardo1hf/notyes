@@ -1,0 +1,13 @@
+{
+  "name": "@pacto/sim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sim": "tsx src/index.ts",
+    "test": "echo 'sim: sem testes unitários (execute pnpm sim)'",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": { "@pacto/core": "workspace:*" },
+  "devDependencies": { "tsx": "^4.20.0", "typescript": "5.9.3", "@types/node": "^22.0.0" }
+}

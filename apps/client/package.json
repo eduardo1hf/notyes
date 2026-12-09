@@ -1,0 +1,26 @@
+{
+  "name": "@pacto/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "echo 'client: coberto pelos testes do core e do servidor'",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@pacto/core": "workspace:*",
+    "pixi.js": "^8.10.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "5.9.3",
+    "vite": "^7.0.0"
+  }
+}

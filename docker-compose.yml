@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pacto
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pacto}
+      POSTGRES_DB: pacto
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pacto"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgres://pacto:${POSTGRES_PASSWORD:-pacto}@db:5432/pacto
+      REDIS_URL: redis://redis:6379
+      BOTS: ${BOTS:-100}
+      ADMIN_USERNAMES: ${ADMIN_USERNAMES:-admin}
+      IP_SALT: ${IP_SALT:-troque-este-sal}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+    ports:
+      - "${PORT:-3001}:3001"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
