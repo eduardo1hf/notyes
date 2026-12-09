@@ -8,6 +8,7 @@ import { AdminPanel } from './AdminPanel';
 import { HowToPlay } from './HowToPlay';
 import { AlliancesPanel, InspectCard, NegotiationsPanel, RankingPanel, WealthChart, fmt, selectAgent } from './Panels';
 import { StrategyEditor } from './StrategyEditor';
+import { M } from './Glyph';
 
 type Tab = 'neg' | 'rank' | 'al' | 'chart';
 
@@ -69,41 +70,41 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
       <div className="world" ref={host} />
 
       <header className="hud">
-        <div className="brand">🤝 <span>Pacto</span></div>
+        <div className="brand">Pacto</div>
         <div className="hud-stat wealth" title="Sua riqueza">
           <span className="label">Riqueza</span>
           <b>{self ? fmt(self.wealth) : '—'}</b>
-          {self?.seedLocked && <span className="seed" title="Seus primeiros pontos estão protegidos contra exploração">🔒</span>}
+          {self?.seedLocked && <span className="seed" title="Seus primeiros pontos estão protegidos contra exploração">semente protegida</span>}
         </div>
         <div className="hud-stat" title="Posição no ranking mundial">
           <span className="label">Ranking</span>
           <b>#{self?.rank ?? '—'}<small>/{self?.population ?? '—'}</small></b>
         </div>
         <div className="hud-stat coopbar" title="Suas decisões: cooperação × traição">
-          <span className="label">🤝 {stats?.coop ?? 0} · 🗡️ {stats?.defect ?? 0} · ✋ {stats?.refuse ?? 0}</span>
+          <span className="label"><M m="C" /> {stats?.coop ?? 0}&ensp;<M m="D" /> {stats?.defect ?? 0}&ensp;<M m="R" /> {stats?.refuse ?? 0}</span>
           <div className="bar"><i style={{ width: `${coopPct}%` }} /></div>
         </div>
         <div className="hud-actions">
-          <button className="btn primary" onClick={() => setEditing(true)}>🧠 <span className="lbl">Estratégia</span></button>
-          <button className="btn ghost" onClick={() => setHelp(true)} title="Como jogar">❓</button>
-          {me.isAdmin && <button className="btn ghost" onClick={() => setAdmin(true)} title="Administração">⚙️</button>}
-          <button className="btn ghost" onClick={onLogout} title="Sair">⎋</button>
+          <button className="btn primary" onClick={() => setEditing(true)}>Estratégia</button>
+          <button className="btn ghost" onClick={() => setHelp(true)} title="Como jogar">Regras</button>
+          {me.isAdmin && <button className="btn ghost" onClick={() => setAdmin(true)} title="Administração">Admin</button>}
+          <button className="btn ghost" onClick={onLogout} title="Sair">Sair</button>
         </div>
       </header>
 
       {!connected && <div className="conn">Conectando ao mundo…</div>}
 
       <div className="strategy-chip" onClick={() => setEditing(true)} title="Editar estratégia">
-        🧠 {strategy.name}
+        <span className="hint">estratégia</span> {strategy.name}
       </div>
 
       <aside className={`panel ${panelOpen ? 'open' : ''}`}>
-        <button className="panel-toggle" onClick={() => setPanelOpen(!panelOpen)}>{panelOpen ? '▾' : '▴'} Painel</button>
+        <button className="panel-toggle" onClick={() => setPanelOpen(!panelOpen)}>{panelOpen ? 'Fechar painel' : 'Abrir painel'}</button>
         <nav className="tabs">
-          <button className={tab === 'neg' ? 'on' : ''} onClick={() => setTab('neg')}>📜<span> Negociações</span></button>
-          <button className={tab === 'rank' ? 'on' : ''} onClick={() => setTab('rank')}>🏆<span> Ranking</span></button>
-          <button className={tab === 'al' ? 'on' : ''} onClick={() => setTab('al')}>🛡️<span> Alianças</span></button>
-          <button className={`only-mobile ${tab === 'chart' ? 'on' : ''}`} onClick={() => setTab('chart')}>📈</button>
+          <button className={tab === 'neg' ? 'on' : ''} onClick={() => setTab('neg')}>Negociações</button>
+          <button className={tab === 'rank' ? 'on' : ''} onClick={() => setTab('rank')}>Ranking</button>
+          <button className={tab === 'al' ? 'on' : ''} onClick={() => setTab('al')}>Alianças</button>
+          <button className={`only-mobile ${tab === 'chart' ? 'on' : ''}`} onClick={() => setTab('chart')}>Gráfico</button>
         </nav>
         <div className="panel-body">
           {tab === 'neg' && <NegotiationsPanel onSelect={select} />}
@@ -114,16 +115,16 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
       </aside>
 
       <div className="chart-card card only-desktop">
-        <div className="card-title">📈 Patrimônio</div>
+        <div className="card-title">riqueza <i>w</i>(<i>t</i>)</div>
         <WealthChart />
       </div>
 
       {selectedId && <InspectCard onClose={() => selectAgent(null)} />}
 
       <div className="zoom">
-        <button onClick={() => renderer.current?.zoomBy(1.25)} aria-label="Aproximar">＋</button>
-        <button onClick={() => renderer.current?.zoomBy(0.8)} aria-label="Afastar">－</button>
-        <button className={following ? 'on' : ''} onClick={() => renderer.current?.followSelf()} aria-label="Seguir meu personagem" title="Seguir meu personagem">📍</button>
+        <button onClick={() => renderer.current?.zoomBy(1.25)} aria-label="Aproximar">+</button>
+        <button onClick={() => renderer.current?.zoomBy(0.8)} aria-label="Afastar">−</button>
+        <button className={following ? 'on' : ''} onClick={() => renderer.current?.followSelf()} aria-label="Seguir meu personagem" title="Seguir meu personagem">◎</button>
       </div>
 
       {toast && <div className="toast" onAnimationEnd={() => setToast(null)}>{toast}</div>}
@@ -135,7 +136,7 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
           onSaved={(s) => {
             setStrategy(s);
             setEditing(false);
-            setToast('✅ Estratégia aplicada! Seu personagem já está usando as novas regras.');
+            setToast('Estratégia aplicada. Seu personagem já está usando as novas regras.');
           }}
         />
       )}

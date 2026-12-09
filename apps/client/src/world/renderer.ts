@@ -3,8 +3,10 @@ import { FLAG_BOT, FLAG_SELF, type NegotiationView } from '@pacto/core';
 import { store, type Entity } from '../store';
 
 /** Paleta cosmética (skins). Puramente visual: monetização futura sem efeito econômico. */
-export const SKINS = [0x8ecae6, 0xffb703, 0x90be6d, 0xf28482, 0xcdb4db, 0x84a59d, 0xf6bd60, 0x7bdff2];
-const COOP = 0x3ddc97, DEFECT = 0xff5d73, MIXED = 0xffa94d, REFUSE = 0x8b95a7;
+// Paleta do Manim. Verde e vermelho ficam reservados para cooperação e traição.
+export const SKINS = [0x58c4dd, 0x5cd0b3, 0x9a72ac, 0xc55f73, 0x236b8e, 0xe1a158, 0x9cdceb, 0xa6cf8c];
+const COOP = 0x83c167, DEFECT = 0xfc6255, MIXED = 0xf0ac5f, REFUSE = 0x888888;
+const FONT = "'CMU Serif', 'Latin Modern Roman', Georgia, serif";
 
 /** Raio logarítmico: diferenças grandes de riqueza viram diferenças moderadas de tamanho. */
 export function radiusFor(wealth: number) {
@@ -57,11 +59,13 @@ export class WorldRenderer {
   private bgSize = '';
 
   async init(host: HTMLElement) {
-    await this.app.init({ resizeTo: host, background: '#0d1117', antialias: true, resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true });
+    await this.app.init({ resizeTo: host, background: '#0c0c0c', antialias: true, resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true });
+    try { await document.fonts.load(`20px ${FONT}`); await document.fonts.load(`italic 20px ${FONT}`); } catch {}
     if (this.destroyed) return;
     host.appendChild(this.app.canvas);
-    this.circleTex = this.app.renderer.generateTexture(new Graphics().circle(0, 0, 64).fill(0xffffff));
-    this.ringTex = this.app.renderer.generateTexture(new Graphics().circle(0, 0, 64).stroke({ width: 10, color: 0xffffff }));
+    // Círculo do Manim: preenchimento translúcido + contorno nítido.
+    this.circleTex = this.app.renderer.generateTexture(new Graphics().circle(0, 0, 64).fill({ color: 0xffffff, alpha: 0.28 }).circle(0, 0, 61).stroke({ width: 6, color: 0xffffff }));
+    this.ringTex = this.app.renderer.generateTexture(new Graphics().circle(0, 0, 64).stroke({ width: 4, color: 0xffffff }));
     this.worldLayer.addChild(this.bg, this.agentsLayer, this.fxLayer);
     this.app.stage.addChild(this.worldLayer);
     this.app.stage.eventMode = 'static';
@@ -87,13 +91,17 @@ export class WorldRenderer {
     const key = `${width}x${height}`;
     if (key === this.bgSize) return;
     this.bgSize = key;
+    // Plano cartesiano no estilo NumberPlane do Manim.
     const g = this.bg.clear();
-    g.rect(0, 0, width, height).fill(0x111823);
-    const step = 100;
-    for (let x = 0; x <= width; x += step) g.moveTo(x, 0).lineTo(x, height);
-    for (let y = 0; y <= height; y += step) g.moveTo(0, y).lineTo(width, y);
-    g.stroke({ width: 1, color: 0x1c2533 });
-    g.rect(0, 0, width, height).stroke({ width: 4, color: 0x2d3a4f });
+    g.rect(0, 0, width, height).fill(0x0c0c0c);
+    for (let x = 0; x <= width; x += 50) if (x % 200) g.moveTo(x, 0).lineTo(x, height);
+    for (let y = 0; y <= height; y += 50) if (y % 200) g.moveTo(0, y).lineTo(width, y);
+    g.stroke({ width: 1, color: 0x29abca, alpha: 0.1 });
+    for (let x = 0; x <= width; x += 200) g.moveTo(x, 0).lineTo(x, height);
+    for (let y = 0; y <= height; y += 200) g.moveTo(0, y).lineTo(width, y);
+    g.stroke({ width: 1.5, color: 0x29abca, alpha: 0.35 });
+    g.moveTo(width / 2, 0).lineTo(width / 2, height).moveTo(0, height / 2).lineTo(width, height / 2).stroke({ width: 2, color: 0xece6e2, alpha: 0.5 });
+    g.rect(0, 0, width, height).stroke({ width: 2, color: 0xece6e2, alpha: 0.6 });
   }
 
   zoomBy(f: number, sx?: number, sy?: number) {
@@ -263,7 +271,7 @@ export class WorldRenderer {
       if (sp.selfRing.visible) {
         const pulse = isSelf ? 1 + Math.sin(t * 4) * 0.06 : 1;
         sp.selfRing.scale.set(((r + 10) / 64) * pulse);
-        sp.selfRing.tint = isSelf ? 0xffffff : 0xffd166;
+        sp.selfRing.tint = isSelf ? 0xece6e2 : 0xf7d96f;
         sp.selfRing.alpha = isSelf ? 0.9 : 0.8;
       }
       const wantLabel = showLabels || isSelf || selected;
@@ -271,8 +279,8 @@ export class WorldRenderer {
         if (!sp.label) {
           const m = store.meta.get(sid);
           sp.label = new Text({
-            text: (m?.name ?? '?') + ((e.flags & FLAG_BOT) ? ' ·bot' : ''),
-            style: { fontFamily: 'system-ui, sans-serif', fontSize: 22, fill: 0xe6edf3, fontWeight: isSelf ? '700' : '500' },
+            text: m?.name ?? '?',
+            style: { fontFamily: FONT, fontSize: 24, fill: 0xece6e2, fontStyle: isSelf ? 'normal' : 'italic' },
           });
           sp.label.anchor.set(0.5, 0);
           sp.label.scale.set(0.5);
@@ -323,8 +331,12 @@ export class WorldRenderer {
         line.clear();
         if (life <= 0) return false;
         const al = life / total;
-        line.moveTo(a.dx, a.dy).lineTo(b.dx, b.dy).stroke({ width: involvesMe ? 4 : 2.5, color, alpha: al * 0.9 });
-        if (!refused) line.circle((a.dx + b.dx) / 2, (a.dy + b.dy) / 2, 6 + (1 - al) * 26).stroke({ width: 2, color, alpha: al * 0.7 });
+        // "Create" do Manim: o traço cresce de A até B e depois some.
+        const grow = Math.min(1, (1 - al) * 3.5);
+        const ex = a.dx + (b.dx - a.dx) * grow, ey = a.dy + (b.dy - a.dy) * grow;
+        const fade = al < 0.5 ? al * 2 : 1;
+        line.moveTo(a.dx, a.dy).lineTo(ex, ey).stroke({ width: involvesMe ? 3 : 2, color, alpha: fade * 0.95 });
+        if (!refused && grow >= 1) line.circle((a.dx + b.dx) / 2, (a.dy + b.dy) / 2, 4 + (1 - al) * 22).stroke({ width: 1.5, color, alpha: fade * 0.6 });
         return true;
       },
     });
@@ -338,8 +350,8 @@ export class WorldRenderer {
     flash(n.a, n.ma);
     flash(n.b, n.mb);
     if (refused) {
-      this.floatText(a.dx, a.dy - radiusFor(a.wealth), n.ma === 'R' ? '✋' : '', REFUSE, involvesMe);
-      this.floatText(b.dx, b.dy - radiusFor(b.wealth), n.mb === 'R' ? '✋' : '', REFUSE, involvesMe);
+      this.floatText(a.dx, a.dy - radiusFor(a.wealth), n.ma === 'R' ? 'R' : '', REFUSE, involvesMe);
+      this.floatText(b.dx, b.dy - radiusFor(b.wealth), n.mb === 'R' ? 'R' : '', REFUSE, involvesMe);
       return;
     }
     this.floatText(a.dx, a.dy - radiusFor(a.wealth), fmtDelta(n.da), n.da > 0 ? COOP : n.da < 0 ? DEFECT : REFUSE, n.a === selfSid);
@@ -348,7 +360,7 @@ export class WorldRenderer {
 
   private floatText(x: number, y: number, text: string, color: number, big: boolean) {
     if (!text || (!big && this.cam.zoom < 0.4)) return;
-    const t = new Text({ text, style: { fontFamily: 'system-ui, sans-serif', fontSize: big ? 40 : 28, fontWeight: '800', fill: color, stroke: { color: 0x0d1117, width: 6 } } });
+    const t = new Text({ text, style: { fontFamily: FONT, fontSize: big ? 44 : 30, fontStyle: 'italic', fill: color, stroke: { color: 0x0c0c0c, width: 6 } } });
     t.anchor.set(0.5);
     t.scale.set(0.5);
     t.position.set(x, y);

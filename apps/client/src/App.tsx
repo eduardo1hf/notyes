@@ -36,7 +36,7 @@ function OnlineApp() {
     setSession(null);
   };
 
-  if (loading) return <div className="splash">🤝</div>;
+  if (loading) return <div className="splash"><span>Pacto</span></div>;
   if (!session) return <Auth onAuthed={load} />;
   return <Game key={session.token} me={session.me} strategy={session.strategy} token={session.token} onLogout={logout} />;
 }

@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import type { EventMove } from '@pacto/core';
 import { api, type AllianceFull } from '../api';
 import { store, useGame } from '../store';
+import { M } from './Glyph';
 
-const MOVE_ICON: Record<EventMove, string> = { C: '🤝', D: '🗡️', R: '✋', '-': '·' };
+
 
 export const fmt = (n: number) => (n >= 10000 ? (n / 1000).toFixed(1) + 'k' : n >= 100 ? n.toFixed(0) : n.toFixed(1));
 
@@ -28,7 +29,7 @@ export function NegotiationsPanel({ onSelect }: { onSelect: (id: string) => void
         const cls = n.mine === 'R' || n.theirs === 'R' ? 'r' : n.mine === 'C' && n.theirs === 'C' ? 'cc' : n.mine === 'D' && n.theirs === 'D' ? 'dd' : n.mine === 'C' ? 'cd' : 'dc';
         return (
           <li key={i} className={`negrow ${cls}`} onClick={() => onSelect(n.otherId)}>
-            <span className="moves">{MOVE_ICON[n.mine]}<small>vs</small>{MOVE_ICON[n.theirs]}</span>
+            <span className="moves"><M m={n.mine} /><small>/</small><M m={n.theirs} /></span>
             <span className="who">{n.otherName}</span>
             <span className={`delta ${n.delta > 0 ? 'pos' : n.delta < 0 ? 'neg' : ''}`}>{n.delta > 0 ? '+' : ''}{n.delta.toFixed(1)}</span>
             <span className="ago">{ago(n.t, now)}</span>
@@ -50,10 +51,10 @@ export function RankingPanel({ onSelect }: { onSelect: (id: string) => void }) {
           const al = alliances.find((a) => a.id === p.allianceId);
           return (
             <li key={p.id} className={p.id === self?.id ? 'me' : ''} onClick={() => onSelect(p.id)}>
-              <span className="pos">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</span>
+              <span className="pos">{i + 1}</span>
               <span className="who">
                 {p.name}
-                {al && <i className="al-dot" style={{ background: hex(al.color) }} title={al.name} />}
+                {al && <i className="al-dot" style={{ color: hex(al.color) }} title={al.name} />}
               </span>
               <span className="w">{fmt(p.wealth)}</span>
             </li>
@@ -95,12 +96,12 @@ export function AlliancesPanel() {
       {msg && <div className="hint">{msg}</div>}
       {mine ? (
         <div className="my-alliance" style={{ borderColor: hex(mine.color) }}>
-          <h4><i className="al-dot" style={{ background: hex(mine.color) }} /> {mine.name} {mine.open ? '' : '🔒'}</h4>
+          <h4><i className="al-dot" style={{ color: hex(mine.color) }} /> {mine.name} {mine.open ? '' : <span className="hint">(fechada)</span>}</h4>
           <p className="hint">Aliança não obriga ninguém a cooperar: use “Ele é da minha aliança” nas suas regras.</p>
           <ul className="members">
             {mine.members.sort((a, b) => b.wealth - a.wealth).map((m) => (
               <li key={m.id}>
-                {m.id === mine.founderId ? '👑 ' : ''}{m.name} <span>{fmt(m.wealth)}</span>
+                {m.name}{m.id === mine.founderId ? <span className="hint"> fundador</span> : ''} <span>{fmt(m.wealth)}</span>
                 {self?.id === mine.founderId && m.id !== self.id && <button className="mini" onClick={() => act(() => api.allianceAction(mine.id, 'kick', m.id))}>expulsar</button>}
               </li>
             ))}
@@ -132,8 +133,8 @@ export function AlliancesPanel() {
       <ul className="alliance-list">
         {list.sort((a, b) => b.members.reduce((s, m) => s + m.wealth, 0) - a.members.reduce((s, m) => s + m.wealth, 0)).map((a) => (
           <li key={a.id}>
-            <i className="al-dot" style={{ background: hex(a.color) }} />
-            <b>{a.name}</b> {a.open ? '' : '🔒'}
+            <i className="al-dot" style={{ color: hex(a.color) }} />
+            <b>{a.name}</b> {a.open ? '' : <span className="hint">fechada</span>}
             <span className="hint">{a.members.length} · {fmt(a.members.reduce((s, m) => s + m.wealth, 0))}</span>
             {!mine && !pending.includes(a) && <button className="mini" onClick={() => act(() => api.joinAlliance(a.id).then((r) => setMsg(r.result === 'joined' ? 'Você entrou!' : 'Pedido enviado ao fundador.')))}>{a.open ? 'entrar' : 'pedir'}</button>}
           </li>
@@ -159,16 +160,11 @@ export function WealthChart({ height = 90 }: { height?: number }) {
   const up = pts[pts.length - 1].wealth >= pts[0].wealth;
   return (
     <svg viewBox={`0 0 ${w} ${height}`} className="chart" preserveAspectRatio="none" role="img" aria-label="Evolução da riqueza">
-      <defs>
-        <linearGradient id="g" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor={up ? '#3ddc97' : '#ff5d73'} stopOpacity="0.35" />
-          <stop offset="1" stopColor={up ? '#3ddc97' : '#ff5d73'} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={`${d} L${w},${height} L0,${height} Z`} fill="url(#g)" />
-      <path d={d} fill="none" stroke={up ? '#3ddc97' : '#ff5d73'} strokeWidth="2" vectorEffect="non-scaling-stroke" />
-      <text x="4" y="12" className="chart-label">{fmt(max)}</text>
-      <text x="4" y={height - 4} className="chart-label">{fmt(min)}</text>
+      <line x1="0" y1={height - 6} x2={w} y2={height - 6} stroke="#8c8c8c" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      <line x1="0" y1="4" x2="0" y2={height - 6} stroke="#8c8c8c" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      <path d={d} fill="none" stroke={up ? '#f7d96f' : '#fc6255'} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      <text x="6" y="12" className="chart-label">{fmt(max)}</text>
+      <text x="6" y={height - 10} className="chart-label">{fmt(min)}</text>
     </svg>
   );
 }
@@ -185,15 +181,15 @@ export function InspectCard({ onClose }: { onClose: () => void }) {
     <div className="inspect card">
       <header>
         <b>{info.name}</b> {info.bot && <span className="badge">bot</span>} {isMe && <span className="badge me">você</span>}
-        <button className="icon-btn" onClick={onClose}>✕</button>
+        <button className="icon-btn" onClick={onClose}>×</button>
       </header>
-      <div className="inspect-wealth">💰 {fmt(info.wealth)} <span className="hint">riqueza pública</span></div>
-      {al && <div className="hint"><i className="al-dot" style={{ background: hex(al.color) }} /> {al.name}</div>}
+      <div className="inspect-wealth">{fmt(info.wealth)} <span className="hint">riqueza pública</span></div>
+      {al && <div className="hint"><i className="al-dot" style={{ color: hex(al.color) }} /> {al.name}</div>}
       {isMe ? <p className="hint">Este é o seu personagem.</p> : !m || m.n + m.refusals === 0 ? (
-        <p className="hint">❓ Vocês nunca negociaram. Você não sabe nada sobre a reputação dele.</p>
+        <p className="hint">Vocês nunca negociaram. Você não sabe nada sobre a reputação dele.</p>
       ) : (
         <div className="memory">
-          <div className="mem-title">👁️ O que <b>você</b> sabe dele</div>
+          <div className="mem-title">O que <b>você</b> sabe dele</div>
           <div className="mem-grid">
             <div><b>{m.n}</b><span>negociações</span></div>
             <div className="pos"><b>{m.coop}</b><span>cooperou</span></div>
@@ -205,7 +201,7 @@ export function InspectCard({ onClose }: { onClose: () => void }) {
           <div className="recent">
             Últimas decisões dele: {m.recent.split('').map((c, i) => <i key={i} className={`dot ${c === 'C' ? 'cc' : 'dd'}`} title={c === 'C' ? 'cooperou' : 'traiu'} />)}
           </div>
-          {m.lastTheirs && <div className="hint">Da última vez ele {m.lastTheirs === 'C' ? 'cooperou 🤝' : 'traiu 🗡️'} e você {m.lastMine === 'C' ? 'cooperou' : 'traiu'}.</div>}
+          {m.lastTheirs && <div className="hint">Da última vez ele {m.lastTheirs === 'C' ? 'cooperou' : 'traiu'} e você {m.lastMine === 'C' ? 'cooperou' : 'traiu'}.</div>}
         </div>
       )}
       <p className="fine">A estratégia dele é secreta. Você só vê o comportamento.</p>

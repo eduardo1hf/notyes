@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, setToken } from '../api';
+import { Hero } from './Glyph';
 
 export function Auth({ onAuthed }: { onAuthed: () => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('register');
@@ -26,13 +27,14 @@ export function Auth({ onAuthed }: { onAuthed: () => void }) {
   return (
     <div className="auth">
       <div className="auth-hero">
-        <div className="logo">🤝 Pacto</div>
-        <p className="tagline">Um mundo vivo de confiança, traição e riqueza.</p>
+        <div className="logo">Pacto</div>
+        <p className="tagline">um dilema do prisioneiro iterado, com memória</p>
+        <Hero />
         <ul className="pitch">
-          <li>🧠 Você não controla o personagem: você <b>ensina</b> como ele decide.</li>
-          <li>🤝 Cooperar rende para os dois. 🗡️ Trair rende só para você… até lembrarem.</li>
-          <li>👁️ Cada um lembra do que você fez com <b>ele</b>. Não existe reputação global.</li>
-          <li>🌍 O mundo continua girando quando você sai.</li>
+          <li>Você não controla o personagem: você <em>ensina</em> como ele decide.</li>
+          <li>Cooperar rende para os dois. Trair rende só para você, até lembrarem.</li>
+          <li>Cada um lembra do que você fez com <em>ele</em>. Não existe reputação global.</li>
+          <li>O mundo continua girando quando você sai.</li>
         </ul>
       </div>
       <form className="auth-card" onSubmit={submit}>

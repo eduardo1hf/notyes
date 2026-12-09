@@ -14,7 +14,7 @@ function ActionEditor({ action, onChange }: { action: Action; onChange: (a: Acti
       <div className="move-buttons">
         {MOVES.map((m) => (
           <button key={m.v} className={`move ${m.cls} ${action.do === m.v ? 'on' : ''}`} onClick={() => onChange({ ...action, do: m.v })}>
-            <span>{m.emoji}</span> {m.label}
+            <i className="mv">{m.emoji}</i>{m.label}
           </button>
         ))}
       </div>
@@ -24,7 +24,7 @@ function ActionEditor({ action, onChange }: { action: Action; onChange: (a: Acti
           checked={hasChance}
           onChange={(e) => onChange(e.target.checked ? { do: action.do, chance: 0.7, else: action.do === 'cooperate' ? 'defect' : 'cooperate' } : { do: action.do })}
         />
-        🎲 com probabilidade
+        com probabilidade
       </label>
       {hasChance && (
         <div className="chance-row">
@@ -32,7 +32,7 @@ function ActionEditor({ action, onChange }: { action: Action; onChange: (a: Acti
           <b>{Math.round((action.chance ?? 0) * 100)}%</b>
           <span>senão</span>
           <select className="chip-select" value={action.else} onChange={(e) => onChange({ ...action, else: e.target.value as Action['do'] })}>
-            {MOVES.map((m) => <option key={m.v} value={m.v}>{m.emoji} {m.label}</option>)}
+            {MOVES.map((m) => <option key={m.v} value={m.v}>{m.label}</option>)}
           </select>
         </div>
       )}
@@ -57,12 +57,12 @@ function RuleList({ rules, otherwise, onChange, depth }: { rules: Rule[]; otherw
             <span className="prio" title="Prioridade: regras de cima são verificadas primeiro">{i + 1}</span>
             <span className="kw">{i === 0 ? 'SE' : 'SENÃO, SE'}</span>
             <div className="rule-tools">
-              <button className="icon-btn" disabled={i === 0} onClick={() => move(i, -1)} title="Subir prioridade">▲</button>
-              <button className="icon-btn" disabled={i === rules.length - 1} onClick={() => move(i, 1)} title="Descer prioridade">▼</button>
+              <button className="icon-btn" disabled={i === 0} onClick={() => move(i, -1)} title="Subir prioridade">↑</button>
+              <button className="icon-btn" disabled={i === rules.length - 1} onClick={() => move(i, 1)} title="Descer prioridade">↓</button>
               <button className="icon-btn" onClick={() => set(i, { ...r, enabled: r.enabled === false ? undefined : false })} title={r.enabled === false ? 'Ativar' : 'Desativar'}>
-                {r.enabled === false ? '○' : '●'}
+                {r.enabled === false ? 'ativar' : 'desativar'}
               </button>
-              <button className="icon-btn danger" onClick={() => onChange(rules.filter((_, j) => j !== i), otherwise)} title="Apagar regra">🗑</button>
+              <button className="icon-btn danger" onClick={() => onChange(rules.filter((_, j) => j !== i), otherwise)} title="Apagar regra">apagar</button>
             </div>
           </div>
           <ConditionEditor cond={r.if} onChange={(c) => set(i, { ...r, if: c })} />
@@ -125,7 +125,7 @@ function runTests(s: Strategy) {
       rel.record('x', 'me', mb, ma, res.deltaB, r);
       seq.push(ma + mb);
     }
-    return { id, name: other.name, emoji: other.emoji, myPts, theirPts, seq };
+    return { id, name: other.name, myPts, theirPts, seq };
   });
   cfg.world.width = cfg.world.height = 1200;
   const w = new World(cfg, { seed: 7 });
@@ -175,14 +175,14 @@ export function StrategyEditor({ initial, onClose, onSaved }: { initial: Strateg
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal editor" onClick={(e) => e.stopPropagation()}>
         <header className="modal-head">
-          <h2>🧠 Minha estratégia</h2>
+          <h2>Estratégia</h2>
           <input className="name-input" value={s.name} maxLength={40} onChange={(e) => setS({ ...s, name: e.target.value })} aria-label="Nome da estratégia" />
-          <button className="icon-btn" onClick={onClose} aria-label="Fechar">✕</button>
+          <button className="icon-btn" onClick={onClose} aria-label="Fechar">×</button>
         </header>
         <nav className="tabs">
-          <button className={tab === 'edit' ? 'on' : ''} onClick={() => setTab('edit')}>✏️ Regras</button>
-          <button className={tab === 'presets' ? 'on' : ''} onClick={() => setTab('presets')}>📚 Prontas</button>
-          <button className={tab === 'test' ? 'on' : ''} onClick={() => { setTab('test'); setTests(runTests(s)); }}>🧪 Testar</button>
+          <button className={tab === 'edit' ? 'on' : ''} onClick={() => setTab('edit')}>Regras</button>
+          <button className={tab === 'presets' ? 'on' : ''} onClick={() => setTab('presets')}>Prontas</button>
+          <button className={tab === 'test' ? 'on' : ''} onClick={() => { setTab('test'); setTests(runTests(s)); }}>Testar</button>
         </nav>
         <div className="modal-body">
           {tab === 'edit' && (
@@ -190,7 +190,7 @@ export function StrategyEditor({ initial, onClose, onSaved }: { initial: Strateg
               <p className="hint">Quando seu personagem encontra alguém, ele lê as regras <b>de cima para baixo</b>. A primeira regra verdadeira decide. Ninguém além de você vê estas regras.</p>
               <RuleList rules={s.rules} otherwise={s.otherwise} depth={0} onChange={(rules, otherwise) => setS({ ...s, rules, otherwise })} />
               <details className="preview">
-                <summary>📖 Ler em português</summary>
+                <summary>Ler em português</summary>
                 <pre>{preview}</pre>
               </details>
             </>
@@ -199,7 +199,6 @@ export function StrategyEditor({ initial, onClose, onSaved }: { initial: Strateg
             <div className="preset-grid">
               {PRESETS.map((p) => (
                 <button key={p.id} className="preset-card" onClick={() => { setS(structuredClone(p.strategy)); setTab('edit'); }}>
-                  <span className="preset-emoji">{p.emoji}</span>
                   <b>{p.name}</b>
                   <span>{p.summary}</span>
                 </button>
@@ -208,13 +207,13 @@ export function StrategyEditor({ initial, onClose, onSaved }: { initial: Strateg
           )}
           {tab === 'test' && tests && (
             <div className="tests">
-              <h3>⚔️ Confrontos diretos (20 encontros)</h3>
+              <h3>Confrontos diretos (20 encontros)</h3>
               <table className="table">
                 <thead><tr><th>Contra</th><th>Você</th><th>Ele</th><th className="hide-m">Rodadas</th></tr></thead>
                 <tbody>
                   {tests.duels.map((d) => (
                     <tr key={d.id}>
-                      <td>{d.emoji} {d.name}</td>
+                      <td>{d.name}</td>
                       <td className={d.myPts >= d.theirPts ? 'pos' : 'neg'}>{d.myPts.toFixed(0)}</td>
                       <td>{d.theirPts.toFixed(0)}</td>
                       <td className="seq hide-m">{d.seq.slice(0, 20).map((x, i) => <i key={i} className={`dot ${x === 'R' ? 'r' : x === 'CC' ? 'cc' : x === 'DD' ? 'dd' : x[0] === 'C' ? 'cd' : 'dc'}`} title={x} />)}</td>
@@ -222,11 +221,11 @@ export function StrategyEditor({ initial, onClose, onSaved }: { initial: Strateg
                   ))}
                 </tbody>
               </table>
-              <h3>🌍 Mini-mundo (30 min simulados, 5 de cada)</h3>
+              <h3>Mini-mundo (30 min simulados, 5 de cada)</h3>
               <ol className="mini-rank">
                 {tests.table.map((r) => (
                   <li key={r.tag} className={r.tag === 'me' ? 'me' : ''}>
-                    {r.tag === 'me' ? '⭐ Sua estratégia' : `${presetById(r.tag)?.emoji} ${presetById(r.tag)?.name}`} — {r.mean.toFixed(1)}
+                    {r.tag === 'me' ? 'Sua estratégia' : presetById(r.tag)?.name} — {r.mean.toFixed(1)}
                   </li>
                 ))}
               </ol>
@@ -237,7 +236,7 @@ export function StrategyEditor({ initial, onClose, onSaved }: { initial: Strateg
         <footer className="modal-foot">
           {(error || validation) && <span className="error">{error ?? validation}</span>}
           <button className="btn ghost" onClick={onClose}>Cancelar</button>
-          <button className="btn primary" disabled={!!validation || saving} onClick={save}>{saving ? 'Salvando…' : '💾 Salvar e aplicar'}</button>
+          <button className="btn primary" disabled={!!validation || saving} onClick={save}>{saving ? 'Salvando…' : 'Salvar e aplicar'}</button>
         </footer>
       </div>
     </div>

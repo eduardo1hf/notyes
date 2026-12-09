@@ -50,10 +50,10 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
     try {
       const entries = Object.entries(draft).map(([k, v]) => [k, k === 'antiAbuse.anomalyAction' ? v : Number(v)] as [string, any]);
       await api.adminSaveConfig(unflatten(entries));
-      setMsg('✅ Configuração aplicada ao mundo em tempo real.');
+      setMsg('Configuração aplicada ao mundo em tempo real.');
       load();
     } catch (e: any) {
-      setMsg('❌ ' + e.message);
+      setMsg('Erro: ' + e.message);
     }
   };
 
@@ -61,8 +61,8 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal admin" onClick={(e) => e.stopPropagation()}>
         <header className="modal-head">
-          <h2>⚙️ Administração</h2>
-          <button className="icon-btn" onClick={onClose}>✕</button>
+          <h2>Administração</h2>
+          <button className="icon-btn" onClick={onClose}>×</button>
         </header>
         <div className="modal-body">
           {stats && (
@@ -86,7 +86,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
               ))}
             </div>
           )}
-          <h3>🚩 Padrões suspeitos ({flags.length})</h3>
+          <h3>Padrões suspeitos ({flags.length})</h3>
           {flags.length === 0 ? <p className="hint">Nenhum fluxo assimétrico suspeito detectado.</p> : (
             <table className="table">
               <thead><tr><th>Vítima</th><th>Beneficiário</th><th>Negociações</th><th>% otário</th><th>Valor</th></tr></thead>

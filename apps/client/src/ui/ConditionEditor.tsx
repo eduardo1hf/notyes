@@ -13,8 +13,8 @@ function ParamInput({ spec, value, onChange }: { spec: ParamSpec; value: any; on
     case 'move':
       return (
         <select value={value} onChange={(e) => onChange(e.target.value)} className="chip-select">
-          <option value="cooperate">cooperou 🤝</option>
-          <option value="defect">traiu 🗡️</option>
+          <option value="cooperate">cooperou</option>
+          <option value="defect">traiu</option>
         </select>
       );
     case 'op':
@@ -68,7 +68,7 @@ export function ConditionEditor({ cond, onChange, onRemove, depth = 0 }: Props) 
         <div className="cond-group-head">
           <button className={`logic ${cond.type === 'and' ? 'on' : ''}`} onClick={() => onChange({ type: 'and', all: list })} title="Todas as condições precisam ser verdadeiras">E (todas)</button>
           <button className={`logic ${cond.type === 'or' ? 'on' : ''}`} onClick={() => onChange({ type: 'or', any: list })} title="Basta uma condição ser verdadeira">OU (qualquer)</button>
-          {onRemove && <button className="icon-btn" onClick={onRemove} title="Remover grupo">✕</button>}
+          {onRemove && <button className="icon-btn" onClick={onRemove} title="Remover grupo">×</button>}
         </div>
         {list.map((c, i) => (
           <div key={i} className="cond-group-item">
@@ -99,7 +99,6 @@ export function ConditionEditor({ cond, onChange, onRemove, depth = 0 }: Props) 
   const groups = ['Relação', 'Aliança', 'Riqueza', 'Outros'] as const;
   return (
     <div className="cond-simple">
-      <span className="cond-emoji">{spec.emoji}</span>
       <select
         className="chip-select main"
         value={cond.type}
@@ -108,7 +107,7 @@ export function ConditionEditor({ cond, onChange, onRemove, depth = 0 }: Props) 
         {groups.map((g) => (
           <optgroup key={g} label={g}>
             {CONDITIONS.filter((c) => c.group === g).map((c) => (
-              <option key={c.type} value={c.type}>{c.emoji} {c.label}</option>
+              <option key={c.type} value={c.type}>{c.label}</option>
             ))}
           </optgroup>
         ))}
@@ -126,7 +125,7 @@ export function ConditionEditor({ cond, onChange, onRemove, depth = 0 }: Props) 
           <button className="mini" onClick={() => onChange({ type: 'not', cond })} title="Inverter a condição">NÃO</button>
         </span>
       )}
-      {onRemove && <button className="icon-btn" onClick={onRemove} title="Remover">✕</button>}
+      {onRemove && <button className="icon-btn" onClick={onRemove} title="Remover">×</button>}
     </div>
   );
 }

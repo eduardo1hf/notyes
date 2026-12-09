@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { presetById } from '@pacto/core';
 import { LocalGame, startLocal } from '../local/localGame';
 import { Game } from './Game';
+import { Hero } from './Glyph';
 
 /** Tela inicial do modo demonstração (tudo roda no navegador, contra bots). */
 export function LocalStart() {
@@ -17,12 +18,13 @@ export function LocalStart() {
   return (
     <div className="auth">
       <div className="auth-hero">
-        <div className="logo">🤝 Pacto</div>
-        <p className="tagline">Um mundo vivo de confiança, traição e riqueza.</p>
+        <div className="logo">Pacto</div>
+        <p className="tagline">um dilema do prisioneiro iterado, com memória</p>
+        <Hero />
         <ul className="pitch">
-          <li>🧠 Você não controla o personagem: você <b>ensina</b> como ele decide.</li>
-          <li>🤝 Cooperar rende para os dois. 🗡️ Trair rende só para você… até lembrarem.</li>
-          <li>👁️ Cada um lembra do que você fez com <b>ele</b>. Não existe reputação global.</li>
+          <li>Você não controla o personagem: você <em>ensina</em> como ele decide.</li>
+          <li>Cooperar rende para os dois. Trair rende só para você, até lembrarem.</li>
+          <li>Cada um lembra do que você fez com <em>ele</em>. Não existe reputação global.</li>
         </ul>
       </div>
       <form className="auth-card" onSubmit={(e) => { e.preventDefault(); const n = name.trim() || 'Você'; setSession({ key: Date.now(), name: n, game: startLocal(n, LocalGame.saved()?.strategy ?? presetById('tit-for-tat')!.strategy) }); }}>
@@ -30,7 +32,7 @@ export function LocalStart() {
           Seu nome
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="ex.: Capivara_Sábia" maxLength={16} autoFocus />
         </label>
-        <button className="btn primary big">▶ Jogar agora</button>
+        <button className="btn primary big">Jogar agora</button>
         <p className="fine">Demonstração: você joga contra 90 bots, tudo roda aqui no navegador. O modo multiplayer usa o servidor do jogo.</p>
       </form>
     </div>
