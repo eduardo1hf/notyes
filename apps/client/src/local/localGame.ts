@@ -5,7 +5,7 @@
  */
 import {
   AllianceError, DEFAULT_CONFIG, FLAG_BOT, FLAG_COOLDOWN, FLAG_SELF, PRESETS, World, cloneConfig, createRng, presetById, validateStrategy,
-  pickName, type ClientMsg, type MyNegotiation, type NegotiationEvent, type ServerMsg, type Strategy,
+  BOT_COLORS, DEFAULT_PLAYER_SKIN, botSkin, packSkin, pickName, type ClientMsg, type MyNegotiation, type NegotiationEvent, type ServerMsg, type Strategy,
 } from '@pacto/core';
 import { clearPython, compilePython, decidePython, pythonActive } from './python';
 
@@ -45,7 +45,7 @@ export class LocalGame {
     for (let i = 0; i < 90; i++) {
       const tag = this.pickPreset();
       const name = pickName(this.rng, usedNames);
-      this.add('b' + i, name, presetById(tag)!.strategy, true, this.rng.int(8), tag);
+      this.add('b' + i, name, presetById(tag)!.strategy, true, botSkin(this.rng.int(BOT_COLORS.length)), tag);
     }
     const bots = [...this.world.agents.values()].filter((a) => a.isBot);
     const alNames = ['Guardiões', 'Cartel do Sul', 'Mercadores', 'Lobos da Serra', 'Cooperativa'];
@@ -71,11 +71,11 @@ export class LocalGame {
   /** O jogador entra depois do aquecimento, no centro do mapa. */
   join(strategy: Strategy) {
     const cfg = this.world.config;
-    this.add(this.selfId, this.playerName, strategy, false, 0);
+    this.add(this.selfId, this.playerName, strategy, false, LocalGame.savedSkin());
     const me = this.world.agents.get(this.selfId)!;
     me.x = me.hx = cfg.world.width / 2;
     me.y = me.hy = cfg.world.height / 2;
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ name: this.playerName, strategy })); } catch {}
+    this.persist(strategy);
     this.world.externalDecide = (a, ctx) => (a.id === this.selfId && a.strategy.python ? decidePython(ctx) : null);
     this.syncPython(strategy);
   }
@@ -212,7 +212,7 @@ export class LocalGame {
     const s = validateStrategy(raw);
     this.world.agents.get(this.selfId)!.strategy = s;
     this.syncPython(s);
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ name: this.playerName, strategy: s })); } catch {}
+    this.persist(s);
     return s;
   }
 
@@ -245,6 +245,26 @@ export class LocalGame {
       this.sendAlliances();
     }
     return id;
+  }
+
+  private persist(strategy: Strategy) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ name: this.playerName, strategy, skin: this.world.agents.get(this.selfId)?.skin ?? LocalGame.savedSkin() })); } catch {}
+  }
+
+  setCosmetics(fill: number, stroke: number) {
+    const me = this.world.agents.get(this.selfId)!;
+    me.skin = packSkin(fill, stroke);
+    this.persist(me.strategy);
+    return { skin: me.skin };
+  }
+
+  static savedSkin(): number {
+    try {
+      const d = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
+      return typeof d.skin === 'number' && d.skin >= 16 ? d.skin : DEFAULT_PLAYER_SKIN;
+    } catch {
+      return DEFAULT_PLAYER_SKIN;
+    }
   }
 
   static saved(): { name: string; strategy: Strategy } | null {

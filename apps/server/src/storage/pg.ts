@@ -113,6 +113,10 @@ export class PgRepository implements Repository {
     );
   }
 
+  async saveCosmetics(playerId: string, cosmetics: { skin?: number }) {
+    await this.pool.query('UPDATE players SET cosmetics = $2 WHERE id = $1', [playerId, cosmetics]);
+  }
+
   async createSession(tokenHash: string, playerId: string, expiresAt: number) {
     await this.pool.query('INSERT INTO sessions (token_hash, player_id, expires_at) VALUES ($1,$2,to_timestamp($3/1000.0))', [tokenHash, playerId, expiresAt]);
   }

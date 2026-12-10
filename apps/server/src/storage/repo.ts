@@ -57,6 +57,7 @@ export interface Repository {
   updatePlayers(rows: PlayerUpdate[]): Promise<void>;
   setAdmin(id: string, isAdmin: boolean): Promise<void>;
   saveStrategy(playerId: string, s: Strategy): Promise<void>;
+  saveCosmetics(playerId: string, cosmetics: { skin?: number }): Promise<void>;
 
   createSession(tokenHash: string, playerId: string, expiresAt: number): Promise<void>;
   findSession(tokenHash: string): Promise<string | null>;

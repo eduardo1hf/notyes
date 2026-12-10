@@ -42,6 +42,10 @@ export class MemoryRepository implements Repository {
     const p = this.players.get(id);
     if (p) p.strategy = structuredClone(s);
   }
+  async saveCosmetics(id: string, cosmetics: { skin?: number }) {
+    const p = this.players.get(id);
+    if (p) p.cosmetics = { ...cosmetics };
+  }
   async createSession(h: string, playerId: string, expiresAt: number) {
     this.sessions.set(h, { playerId, expiresAt });
   }

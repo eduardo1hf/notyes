@@ -7,7 +7,7 @@ import { WorldRenderer } from '../world/renderer';
 import { AdminPanel } from './AdminPanel';
 import { HowToPlay } from './HowToPlay';
 import { InspectCard, fmt, selectAgent } from './Panels';
-import { AlliancesScene, Leaderboard } from './Scenes';
+import { AlliancesScene, AppearanceScene, Leaderboard, StatsPie } from './Scenes';
 import { StrategyEditor } from './StrategyEditor';
 import { isMuted, setMuted } from '../world/sound';
 
@@ -23,6 +23,7 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
   const [help, setHelp] = useState(false);
   const [alliances, setAlliances] = useState(false);
   const [mute, setMute] = useState(isMuted());
+  const [look, setLook] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [following, setFollowing] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
@@ -119,6 +120,7 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
 
       <nav className="menu">
         <button onClick={() => setEditing(true)}>estratégia</button>
+        <button onClick={() => setLook(true)}>aparência</button>
         <button onClick={() => setAlliances(true)}>alianças</button>
         <button onClick={() => setHelp(true)}>regras</button>
         <button onClick={() => { setMuted(!mute); setMute(!mute); }}>{mute ? 'sem som' : 'som'}</button>
@@ -128,6 +130,7 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
 
       <Leaderboard onSelect={select} />
       <Wealth value={self?.wealth} />
+      <StatsPie />
 
       {!connected && <div className="note">conectando…</div>}
       {connected && hint && <div className="note">Você é o círculo azul. Ele anda e decide sozinho.{TOUCH ? '' : ' Para guiar, use WASD ou segure o botão direito do mouse.'}</div>}
@@ -137,6 +140,7 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
       {toast && <div className="toast" onAnimationEnd={() => setToast(null)}>{toast}</div>}
 
       {alliances && <AlliancesScene onClose={() => setAlliances(false)} />}
+      {look && <AppearanceScene onClose={() => setLook(false)} />}
       {editing && (
         <StrategyEditor
           initial={strategy}

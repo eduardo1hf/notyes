@@ -8,6 +8,8 @@ import { PY_TEMPLATE, compilePython, decidePython } from '../local/python';
 import { ConditionEditor } from './ConditionEditor';
 import { M } from './Glyph';
 import { newRule } from './catalog';
+import { Tree } from './TreeEditor';
+import { toPython } from '../local/toPython';
 
 const WORD: Record<Move, string> = { cooperate: 'cooperar', defect: 'trair', refuse: 'recusar' };
 const NEXT: Record<Move, Move> = { cooperate: 'defect', defect: 'refuse', refuse: 'cooperate' };
@@ -129,21 +131,25 @@ function runTests(s: Strategy, ext: ((ctx: DecisionContext) => Move | null) | nu
   return { duels, table };
 }
 
-type View = 'presets' | 'rules' | 'python' | 'test';
+type View = 'tree' | 'presets' | 'rules' | 'python' | 'test';
 
 export function StrategyEditor({ initial, onClose, onSaved, apply }: { initial: Strategy; onClose: () => void; onSaved: (s: Strategy) => void; apply?: (s: Strategy) => Promise<Strategy> }) {
   const [s, setS] = useState<Strategy>(() => structuredClone(initial));
-  const [code, setCode] = useState(initial.python ?? PY_TEMPLATE);
+  const [code, setCode] = useState(initial.python ?? '');
   const [mode, setMode] = useState<'rules' | 'python'>(initial.python ? 'python' : 'rules');
-  const [view, setView] = useState<View>(initial.python ? 'python' : 'rules');
+  const [view, setView] = useState<View>(initial.python ? 'python' : 'tree');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [tests, setTests] = useState<ReturnType<typeof runTests> | null>(null);
-  const lines = code.replace(/\s+$/, '').split('\n').length;
+  const generated = useMemo(() => toPython({ name: s.name, rules: s.rules, otherwise: s.otherwise }), [s]);
+  const shown = mode === 'python' ? code : generated;
+  const lines = shown.replace(/\s+$/, '').split('\n').length;
+  /** Mexer na árvore ou nas frases faz as regras voltarem a valer. */
+  const setRules = (rules: Rule[], otherwise: Action) => { setS({ ...s, rules, otherwise }); setMode('rules'); };
 
   const current = (): Strategy => {
     const base: Strategy = { name: s.name, rules: s.rules, otherwise: s.otherwise };
-    if (mode === 'python') return { ...base, rules: [], python: code };
+    if (mode === 'python') return { ...base, python: code }; // a árvore fica como reserva se o código falhar
     return base;
   };
   const validation = useMemo(() => {
@@ -193,9 +199,10 @@ export function StrategyEditor({ initial, onClose, onSaved, apply }: { initial: 
       <div className="ed">
         <input className="ed-name" value={s.name} maxLength={40} onChange={(e) => setS({ ...s, name: e.target.value })} aria-label="Nome da estratégia" />
         <nav className="switch">
+          <button className={view === 'tree' ? 'on' : ''} onClick={() => setView('tree')}>árvore</button>
+          <button className={view === 'rules' ? 'on' : ''} onClick={() => setView('rules')}>frases</button>
+          <button className={view === 'python' ? 'on' : ''} onClick={() => setView('python')}>código</button>
           <button className={view === 'presets' ? 'on' : ''} onClick={() => setView('presets')}>prontas</button>
-          <button className={view === 'rules' ? 'on' : ''} onClick={() => { setView('rules'); setMode('rules'); }}>regras</button>
-          {IS_LOCAL && <button className={view === 'python' ? 'on' : ''} onClick={() => { setView('python'); setMode('python'); }}>python</button>}
           <button className={view === 'test' ? 'on' : ''} onClick={test}>testar</button>
         </nav>
 
@@ -204,25 +211,33 @@ export function StrategyEditor({ initial, onClose, onSaved, apply }: { initial: 
             <ul className="choices left">
               {PRESETS.map((p) => (
                 <li key={p.id}>
-                  <button onClick={() => { setS(structuredClone(p.strategy)); setMode('rules'); setView('rules'); }}>{p.name}</button>
+                  <button onClick={() => { setS(structuredClone(p.strategy)); setMode('rules'); setView('tree'); }}>{p.name}</button>
                   <span className="sum">{p.summary}</span>
                 </li>
               ))}
             </ul>
           )}
+          {view === 'tree' && (
+            <>
+              <p className="ed-hint">A cada encontro, seu personagem começa no topo e desce pelas respostas até uma jogada. Clique numa jogada para trocar.</p>
+              <div className="tree-scroll"><div className="tree"><Tree rules={s.rules} otherwise={s.otherwise} onChange={setRules} /></div></div>
+            </>
+          )}
           {view === 'rules' && (
             <>
-              <p className="ed-hint">Lidas de cima para baixo. A primeira que valer decide. Só você vê.</p>
-              <Rules rules={s.rules} otherwise={s.otherwise} depth={0} onChange={(rules, otherwise) => setS({ ...s, rules, otherwise })} />
+              <p className="ed-hint">A mesma árvore, escrita em frases. Lidas de cima para baixo; a primeira que valer decide.</p>
+              <Rules rules={s.rules} otherwise={s.otherwise} depth={0} onChange={setRules} />
             </>
           )}
           {view === 'python' && (
             <div className="py">
-              <textarea value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} rows={18} aria-label="Script Python" />
+              <textarea value={shown} readOnly={!IS_LOCAL} onChange={(e) => { setCode(e.target.value); setMode('python'); }} spellCheck={false} rows={18} aria-label="Estratégia em Python" />
               <div className="py-foot">
                 <span className={lines > 100 ? 'bad' : ''}>{lines} / 100 linhas</span>
-                <span>se o script falhar, vale <ActionLine action={s.otherwise} onChange={(a) => setS({ ...s, otherwise: a })} /></span>
-                <button className="tool" onClick={() => setCode(PY_TEMPLATE)}>exemplo</button>
+                {!IS_LOCAL ? <span>Aqui o código é só para leitura: no servidor valem a árvore e as frases.</span>
+                  : mode === 'python' ? <span>Vale este código. <button className="tool" onClick={() => setMode('rules')}>voltar para a árvore</button></span>
+                  : <span>Gerado a partir da sua árvore. Se você editar, passa a valer o código.</span>}
+                {IS_LOCAL && <button className="tool" onClick={() => { setCode(PY_TEMPLATE); setMode('python'); }}>exemplo comentado</button>}
               </div>
             </div>
           )}

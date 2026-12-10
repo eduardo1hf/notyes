@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useGame } from '../store';
+import { BOT_COLORS, DEFAULT_PLAYER_SKIN, PLAYER_FILL, darken, unpackSkin } from '@pacto/core';
+import { api } from '../api';
+import { store, useGame } from '../store';
 import { AlliancesPanel, fmt } from './Panels';
 
 /** Ranking como uma cena inteira: barras que crescem a partir do eixo, como num gráfico do 3b1b. */
@@ -81,6 +83,81 @@ export function AlliancesScene({ onClose }: { onClose: () => void }) {
     <div className="stage" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <button className="stage-close" onClick={onClose} aria-label="Fechar">×</button>
       <div className="stage-inner"><AlliancesPanel /></div>
+    </div>
+  );
+}
+
+/** Pizza das suas decisões: quantas vezes você cooperou, traiu e recusou. */
+export function StatsPie() {
+  const stats = useGame((s) => s.self?.stats);
+  const parts = [
+    { k: 'cooperou', v: stats?.coop ?? 0, c: 'var(--coop)' },
+    { k: 'traiu', v: stats?.defect ?? 0, c: 'var(--defect)' },
+    { k: 'recusou', v: stats?.refuse ?? 0, c: 'var(--refuse)' },
+  ];
+  const total = parts.reduce((s, p) => s + p.v, 0);
+  let acc = 0;
+  const R = 40;
+  const arcs = parts.filter((p) => p.v > 0).map((p) => {
+    const a0 = (acc / total) * Math.PI * 2 - Math.PI / 2;
+    acc += p.v;
+    const a1 = (acc / total) * Math.PI * 2 - Math.PI / 2;
+    const d = p.v === total
+      ? `M0,${-R} A${R},${R} 0 1 1 -0.01,${-R} Z`
+      : `M0,0 L${(Math.cos(a0) * R).toFixed(2)},${(Math.sin(a0) * R).toFixed(2)} A${R},${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${(Math.cos(a1) * R).toFixed(2)},${(Math.sin(a1) * R).toFixed(2)} Z`;
+    return <path key={p.k} d={d} fill={p.c} />;
+  });
+  return (
+    <div className="pie" title="Suas decisões nas negociações">
+      <svg viewBox="-44 -44 88 88" role="img" aria-label={`Você cooperou ${parts[0].v} vezes, traiu ${parts[1].v} e recusou ${parts[2].v}`}>
+        {total === 0 ? <circle r={R} fill="none" stroke="var(--line-2)" strokeWidth="1.5" /> : arcs}
+      </svg>
+      <ul>
+        {parts.map((p) => (
+          <li key={p.k}><i style={{ background: p.c }} />{p.k}<b>{p.v}</b></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const hex6 = (n: number) => '#' + n.toString(16).padStart(6, '0');
+const SWATCHES = [PLAYER_FILL, ...BOT_COLORS, 0xece6e2, 0x0c0c0c];
+
+/** Personalizar o personagem: cor do círculo e cor da borda. Só visual. */
+export function AppearanceScene({ onClose }: { onClose: () => void }) {
+  const sid = useGame((s) => s.self?.sid);
+  const cur = unpackSkin((sid !== undefined ? store.entities.get(sid)?.skin : undefined) ?? DEFAULT_PLAYER_SKIN);
+  const [fill, setFill] = useState(cur.fill);
+  const [stroke, setStroke] = useState(cur.stroke);
+  const [err, setErr] = useState<string | null>(null);
+  const apply = async () => {
+    try { await api.setCosmetics(fill, stroke); onClose(); } catch (e: any) { setErr(e.message); }
+  };
+  const row = (label: string, value: number, set: (n: number) => void) => (
+    <div className="sw-row">
+      <span className="lbl">{label}</span>
+      <div className="sws">
+        {SWATCHES.map((c) => (
+          <button key={c} className={c === value ? 'on' : ''} style={{ background: hex6(c) }} onClick={() => set(c)} aria-label={hex6(c)} />
+        ))}
+        <label className="other">outra<input type="color" value={hex6(value)} onChange={(e) => set(parseInt(e.target.value.slice(1), 16))} /></label>
+      </div>
+    </div>
+  );
+  return (
+    <div className="stage" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <button className="stage-close" onClick={onClose} aria-label="Fechar">×</button>
+      <div className="stage-inner look">
+        <svg viewBox="-70 -70 140 140" className="look-preview"><circle r="58" fill={hex6(fill)} stroke={hex6(stroke)} strokeWidth="11" /></svg>
+        {row('círculo', fill, (c) => { setFill(c); setStroke(darken(c)); })}
+        {row('borda', stroke, setStroke)}
+        <footer className="ed-foot">
+          <span className="err">{err}</span>
+          <button className="go alt" onClick={onClose}>cancelar</button>
+          <button className="go on" onClick={apply}>aplicar</button>
+        </footer>
+      </div>
     </div>
   );
 }

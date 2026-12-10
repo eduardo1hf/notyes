@@ -89,6 +89,24 @@ location / {
 * **Fly.io / Railway / Render**: use o `Dockerfile` da raiz, um PostgreSQL gerenciado (`DATABASE_URL`) e, se quiser, um Redis gerenciado. Exponha a porta 3001 e habilite WebSocket. Rode **uma instância** por mundo (o estado do mundo vive em memória na instância; veja abaixo).
 * Build manual sem Docker: `pnpm build` gera `apps/server/dist/index.js` e `apps/client/dist`; rode `node apps/server/dist/index.js` com as variáveis acima.
 
+### Railway (passo a passo)
+
+O repositório já traz `railway.json`: o Railway constrói pelo `Dockerfile` e confere a saúde em `/api/health`.
+
+1. No Railway: **New Project → Deploy from GitHub repo** e escolha o repositório do Pacto.
+2. No mesmo projeto: **New → Database → PostgreSQL**. (Opcional: **Redis**, para limites de taxa compartilhados.)
+3. No serviço do Pacto, aba **Variables**:
+   - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`
+   - `TRUST_PROXY` = `1` (o Railway fica na frente como proxy; sem isso todos teriam o mesmo IP nos limites anti-abuso)
+   - `IP_SALT` = um texto aleatório longo
+   - `ADMIN_USERNAMES` = seu nome de usuário no jogo
+   - `BOTS` = `80` (quantos bots povoam o mundo)
+   - `REDIS_URL` = `${{Redis.REDIS_URL}}` (só se criou o Redis)
+4. Aba **Settings → Networking → Generate Domain**. Não defina `PORT`: o Railway injeta e o servidor lê.
+5. As tabelas são criadas sozinhas na primeira subida. WebSocket funciona no mesmo domínio, sem configuração extra.
+
+A cada `git push` na branch principal o Railway publica de novo.
+
 ## 6. Operação
 
 * **Backup**: `pg_dump` do banco `pacto`. A tabela `negotiations` cresce sem parar (é o log de auditoria); para arquivar, mova registros antigos para armazenamento frio periodicamente.

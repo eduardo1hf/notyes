@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   AllianceError, DEFAULT_CONFIG, World, cloneConfig, createRng, mergeConfig, presetById, validateStrategy,
   type GameConfig, type MyNegotiation, type NegotiationEvent, type Rng, type Strategy,
+  BOT_COLORS, DEFAULT_PLAYER_SKIN, botSkin, packSkin, validColor,
 } from '@pacto/core';
 import { DuplicateError, type PlayerRow, type Repository } from '../storage/repo';
 import type { RateLimiter } from '../security/rateLimit';
@@ -130,7 +131,7 @@ export class GameService extends EventEmitter {
     const meta: PlayerMeta = {
       id: r.id, username: r.username, isBot: r.isBot, isAdmin: r.isAdmin || this.admins.has(r.username.toLowerCase()),
       createdAt: r.createdAt, lastSeen: r.lastSeen, sid: this.nextSid++, strategy, presetTag: '',
-      wealth: r.wealth, seedLocked: r.seedLocked, frozen: r.frozen, stats: { ...r.stats }, skin: r.cosmetics?.skin ?? 0,
+      wealth: r.wealth, seedLocked: r.seedLocked, frozen: r.frozen, stats: { ...r.stats }, skin: r.cosmetics?.skin ?? (r.isBot ? 0 : DEFAULT_PLAYER_SKIN),
     };
     this.players.set(meta.id, meta);
     this.bySid.set(meta.sid, meta.id);
@@ -174,7 +175,7 @@ export class GameService extends EventEmitter {
       const row: PlayerRow = {
         id: randomUUID(), username: botName(this.rng, i + attempt * 100), passwordHash: '!', isBot: true, isAdmin: false,
         wealth: this.config.economy.startingWealth, seedLocked: true, frozen: false, stats: { coop: 0, defect: 0, refuse: 0, negotiations: 0 },
-        cosmetics: { skin: this.rng.int(6) }, createdAt: Date.now(), lastSeen: Date.now(), strategy: presetById(preset)!.strategy,
+        cosmetics: { skin: botSkin(this.rng.int(BOT_COLORS.length)) }, createdAt: Date.now(), lastSeen: Date.now(), strategy: presetById(preset)!.strategy,
       };
       try {
         await this.repo.createPlayer(row);
@@ -390,7 +391,7 @@ export class GameService extends EventEmitter {
     const row: PlayerRow = {
       id: randomUUID(), username, passwordHash: await hashPassword(password), isBot: false, isAdmin,
       wealth: this.config.economy.startingWealth, seedLocked: true, frozen: false, stats: { coop: 0, defect: 0, refuse: 0, negotiations: 0 },
-      cosmetics: { skin: 0 }, createdAt: Date.now(), lastSeen: Date.now(), strategy: presetById('tit-for-tat')!.strategy,
+      cosmetics: { skin: DEFAULT_PLAYER_SKIN }, createdAt: Date.now(), lastSeen: Date.now(), strategy: presetById('tit-for-tat')!.strategy,
     };
     try {
       await this.repo.createPlayer(row);
@@ -417,6 +418,19 @@ export class GameService extends EventEmitter {
     this.activate(meta);
     await this.repo.audit('account.login', row.id, { ipHash: hashIp(ip, this.opts.ipSalt ?? '') });
     return { token: await this.issueToken(row.id), player: this.publicMe(row.id) };
+  }
+
+  /** Aparência (cor do círculo e da borda). Só visual: nenhum efeito na economia. */
+  async setCosmetics(id: string, fill: unknown, stroke: unknown) {
+    if (!validColor(fill) || !validColor(stroke)) throw new GameError('Cor inválida');
+    if (!(await this.limiter.hit(`cosm:${id}`, 20, 60))) throw new GameError('Muitas mudanças de aparência. Aguarde um pouco.', 429);
+    const skin = packSkin(fill, stroke);
+    const p = this.players.get(id)!;
+    p.skin = skin;
+    const a = this.world.agents.get(id);
+    if (a) a.skin = skin;
+    await this.repo.saveCosmetics(id, { skin });
+    return { skin };
   }
 
   private async issueToken(playerId: string) {
@@ -451,7 +465,7 @@ export class GameService extends EventEmitter {
     return {
       id: p.id, username: p.username, isAdmin: p.isAdmin, sid: p.sid,
       wealth: a?.wealth ?? p.wealth, rank: this.rankOf.get(id) ?? null, seedLocked: a?.seedLocked ?? p.seedLocked,
-      allianceId: this.world.alliances.of(id), createdAt: p.createdAt,
+      allianceId: this.world.alliances.of(id), createdAt: p.createdAt, skin: p.skin,
     };
   }
 

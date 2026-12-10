@@ -1,8 +1,8 @@
 /*
   VOICE   quadro-negro de uma aula de matemática: calmo, preciso, quase silencioso
-  IDEA    cada tela é uma cena do Manim: uma ideia por vez, fundo vazio, movimento com propósito
+  IDEA    cada tela é uma cena do Manim: uma ideia por vez, fundo vazio, movimento com propósito; no mundo, círculos de cor sólida
   PICTURE o próprio mundo, em tela cheia; nada fixo além de um número e quatro palavras
-  COLOUR  preto e cinza; cor só com significado: azul = você, verde = cooperação, vermelho = traição, amarelo = riqueza
+  COLOUR  fundo preto; cada personagem tem cor sólida própria (você começa azul); verde = cooperação, vermelho = traição, amarelo = riqueza
   TYPE    Computer Modern (a fonte do LaTeX) em tudo; itálico para o que é secundário
 */
 @font-face { font-family: 'CMU Serif'; font-weight: 400 600; font-style: normal; font-display: swap; src: url('./fonts/cmu-serif-500-roman.woff2') format('woff2'); }
@@ -395,3 +395,67 @@ input[type=checkbox], input[type=range] { accent-color: var(--blue); }
 .cond-tools { display: none; }
 .cond-simple:hover > .cond-tools, .cond-simple:focus-within > .cond-tools { display: inline-flex; opacity: 1; }
 @media (hover: none) { .cond-tools { display: inline-flex; } }
+
+/* ── pizza das suas decisões (canto inferior direito) ── */
+.pie { position: absolute; right: 22px; bottom: 20px; display: flex; align-items: center; gap: 14px; pointer-events: none; }
+.pie svg { width: 92px; height: 92px; display: block; }
+.pie ul { list-style: none; margin: 0; padding: 0; font-size: 14px; color: var(--muted); display: grid; gap: 2px; }
+.pie li { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: center; }
+.pie li i { width: 10px; height: 10px; display: block; }
+.pie li b { font-weight: 400; color: var(--text); text-align: right; min-width: 2ch; }
+.inspect { right: auto; left: 50%; transform: translateX(-50%); bottom: 84px; text-align: center; }
+/* ── aparência ── */
+.look { display: grid; gap: 22px; justify-items: start; }
+.look-preview { width: 140px; height: 140px; justify-self: center; }
+.sw-row { display: grid; grid-template-columns: 70px 1fr; gap: 12px; align-items: center; width: 100%; }
+.sw-row .lbl { font-style: italic; color: var(--muted); }
+.sws { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sws button { width: 26px; height: 26px; border: 1px solid var(--line-2); border-radius: 50%; padding: 0; }
+.sws button.on { outline: 2px solid var(--text); outline-offset: 2px; }
+.sws .other { font-style: italic; color: var(--muted); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; cursor: pointer; }
+.sws .other input { width: 26px; height: 26px; padding: 0; border: none; background: none; }
+.look .ed-foot { width: 100%; }
+@media (max-width: 800px) {
+  .pie { right: 14px; bottom: 14px; gap: 8px; }
+  .pie svg { width: 60px; height: 60px; }
+  .pie ul { font-size: 12px; }
+  .inspect { bottom: 96px; max-width: 86vw; }
+  .menu { flex-wrap: wrap; row-gap: 2px; max-width: calc(100vw - 32px); }
+  .lb { top: 64px; }
+}
+
+/* ── árvore de decisão ── */
+.tree-scroll { overflow: auto; max-width: 100%; padding: 6px 0 14px; }
+.tree { display: inline-block; min-width: 100%; text-align: center; }
+.tree > .tq, .tree > .leaf-wrap { display: inline-flex; }
+.tq { display: inline-flex; flex-direction: column; align-items: center; }
+.q { border: 1px solid var(--line-2); background: #151515; padding: 7px 12px; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 6px; max-width: 320px; font-size: 16px; position: relative; }
+.q .qm { color: var(--muted); font-style: italic; }
+.q .tool.x { position: absolute; top: -10px; right: -8px; background: var(--bg); border: 1px solid var(--line-2); width: 18px; height: 18px; line-height: 14px; padding: 0; font-style: normal; font-size: 13px; opacity: 0; }
+.q:hover .tool.x, .q:focus-within .tool.x { opacity: 1; }
+.q .cond-simple { justify-content: center; }
+.tq > ul { display: flex; list-style: none; margin: 0; padding: 18px 0 0; position: relative; }
+.tq > ul::before { content: ''; position: absolute; top: 0; left: 50%; height: 18px; border-left: 1px solid var(--line-2); }
+.tq > ul > li { position: relative; padding: 30px 12px 0; display: flex; flex-direction: column; align-items: center; }
+.tq > ul > li::before { content: ''; position: absolute; top: 0; width: 50%; border-top: 1px solid var(--line-2); }
+.tq > ul > li:first-child::before { left: 50%; }
+.tq > ul > li:last-child::before { left: 0; }
+.tq > ul > li::after { content: ''; position: absolute; top: 0; left: 50%; height: 30px; border-left: 1px solid var(--line-2); }
+.edge { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); background: var(--bg); padding: 0 5px; font-size: 13px; font-style: italic; color: var(--muted); z-index: 1; }
+.leaf-wrap { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; }
+.leaf { border: none; border-radius: 0; padding: 6px 16px; font-size: 16px; color: #0c0c0c; }
+.leaf.cooperate { background: var(--coop); } .leaf.defect { background: var(--defect); } .leaf.refuse { background: var(--refuse); }
+.leaf-chance { font-size: 13px; color: var(--muted); font-style: italic; white-space: nowrap; }
+.leaf-chance .num { width: 2.8em; font-size: 13px; }
+.leaf-chance .mw { font-size: 13px; }
+.leaf-tools { display: flex; gap: 8px; opacity: 0; transition: opacity .15s; white-space: nowrap; }
+.leaf-tools .tool { font-size: 13px; }
+.leaf-wrap:hover .leaf-tools, .leaf-wrap:focus-within .leaf-tools { opacity: 1; }
+@media (hover: none) { .leaf-tools { opacity: .8; } .q .tool.x { opacity: 1; } }
+
+/* O mundo agora é colorido: o texto fixo ganha um contorno escuro para continuar legível por cima dos círculos. */
+.menu button, .lb, .pie ul, .note, .inspect { text-shadow: 0 0 3px #0c0c0c, 0 0 3px #0c0c0c, 0 0 6px #0c0c0c, 0 1px 2px #0c0c0c; }
+.menu button { color: #b5b0ac; }
+.lb li { color: #b5b0ac; }
+.wealth { text-shadow: 0 0 6px #0c0c0c, 0 0 12px #0c0c0c; }
+.q { max-width: 380px; }

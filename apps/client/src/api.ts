@@ -51,6 +51,7 @@ const L = async <T>(fn: () => T): Promise<T> => fn();
 
 const localApi = {
   saveStrategy: (strategy: Strategy) => L(() => ({ strategy: local!.setStrategy(strategy) })),
+  setCosmetics: (fill: number, stroke: number) => L(() => local!.setCosmetics(fill, stroke)),
   history: () => L(() => ({ history: local!.history })),
   rules: () => L(() => {
     const c = local!.world.config;
@@ -71,6 +72,7 @@ const remoteApi = {
   me: () => call<{ player: Me; strategy: Strategy }>('GET', '/me'),
   history: () => call<{ history: { t: number; wealth: number }[] }>('GET', '/me/history'),
   saveStrategy: (strategy: Strategy) => call<{ strategy: Strategy }>('PUT', '/strategy', { strategy }),
+  setCosmetics: (fill: number, stroke: number) => call<{ skin: number }>('PUT', '/cosmetics', { fill, stroke }),
   rules: () => call<any>('GET', '/rules'),
   alliances: () => call<{ alliances: AllianceFull[] }>('GET', '/alliances'),
   createAlliance: (name: string, open: boolean) => call<{ id: string }>('POST', '/alliances', { name, open }),

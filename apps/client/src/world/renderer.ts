@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Sprite, Text, Texture, type FederatedPointerEvent } from 'pixi.js';
-import { FLAG_BOT, FLAG_SELF, agentRadius, type NegotiationView } from '@pacto/core';
+import { FLAG_BOT, FLAG_SELF, agentRadius, unpackSkin, type NegotiationView } from '@pacto/core';
 import { store, type Entity } from '../store';
 import { play } from './sound';
 
@@ -51,6 +51,7 @@ export class WorldRenderer {
   private effects: Effect[] = [];
   private circleTex!: Texture;
   private ringTex!: Texture;
+  private borderTex!: Texture;
   cam: Camera = { x: 1000, y: 1000, zoom: 1, follow: true };
   private pointers = new Map<number, { x: number; y: number }>();
   private dragStart: { x: number; y: number; cx: number; cy: number; moved: boolean } | null = null;
@@ -74,7 +75,9 @@ export class WorldRenderer {
     if (this.destroyed) return;
     host.appendChild(this.app.canvas);
     // Círculo do Manim: preenchimento translúcido + contorno nítido.
-    this.circleTex = this.app.renderer.generateTexture(new Graphics().circle(0, 0, 64).fill({ color: 0xffffff, alpha: 0.28 }).circle(0, 0, 61).stroke({ width: 6, color: 0xffffff }));
+    // Disco sólido e, por cima, a borda: duas texturas brancas tingidas com as cores de cada um.
+    this.circleTex = this.app.renderer.generateTexture(new Graphics().circle(0, 0, 64).fill({ color: 0xffffff }));
+    this.borderTex = this.app.renderer.generateTexture(new Graphics().circle(0, 0, 64).fill({ color: 0xffffff, alpha: 0 }).circle(0, 0, 58).stroke({ width: 12, color: 0xffffff }));
     this.ringTex = this.app.renderer.generateTexture(new Graphics().circle(0, 0, 64).stroke({ width: 4, color: 0xffffff }));
     this.worldLayer.addChild(this.bg, this.netLayer, this.agentsLayer, this.fxLayer);
     this.app.stage.addChild(this.worldLayer);
@@ -228,14 +231,14 @@ export class WorldRenderer {
     let s = this.sprites.get(e.sid);
     if (s) return s;
     const root = new Container();
-    const ring = new Sprite(this.ringTex);
+    const ring = new Sprite(this.borderTex);
     ring.anchor.set(0.5);
     const body = new Sprite(this.circleTex);
     body.anchor.set(0.5);
     const selfRing = new Sprite(this.ringTex);
     selfRing.anchor.set(0.5);
     selfRing.tint = 0xffffff;
-    root.addChild(ring, body, selfRing);
+    root.addChild(body, ring, selfRing);
     this.agentsLayer.addChild(root);
     s = { root, body, ring, selfRing, label: null, r: radiusFor(e.wealth), flash: 0, flashColor: 0 };
     this.sprites.set(e.sid, s);
@@ -292,21 +295,23 @@ export class WorldRenderer {
       const r = sp.r;
       sp.root.position.set(e.dx, e.dy);
       sp.body.scale.set(r / 64);
-      let tint = isSelf ? SELF : OTHER;
+      // Cores sólidas: preenchimento e borda de cada um. Ao negociar, a borda pisca na cor da jogada.
+      const look = unpackSkin(e.skin);
+      let border = look.stroke;
       if (sp.flash > 0) {
-        sp.flash = Math.max(0, sp.flash - dt * 2.2);
-        tint = lerpColor(tint, sp.flashColor, sp.flash);
+        sp.flash = Math.max(0, sp.flash - dt * 1.6);
+        border = lerpColor(border, sp.flashColor, Math.min(1, sp.flash * 1.5));
       }
-      sp.body.tint = tint;
-      sp.body.alpha = isSelf ? 1 : 0.45 + 0.55 * sp.flash; // os outros ficam ao fundo; acendem ao negociar
-      sp.ring.visible = false;
+      sp.body.tint = look.fill;
+      sp.ring.scale.set(r / 64);
+      sp.ring.tint = border;
       const sid = e.sid;
       const selected = sid === selectedSid;
-      sp.selfRing.visible = selected;
-      if (selected) {
-        sp.selfRing.scale.set((r + 8) / 64);
+      sp.selfRing.visible = selected || isSelf;
+      if (sp.selfRing.visible) {
+        sp.selfRing.scale.set((r + (selected ? 8 : 5)) / 64);
         sp.selfRing.tint = 0xece6e2;
-        sp.selfRing.alpha = 0.7;
+        sp.selfRing.alpha = selected ? 0.9 : 0.55;
       }
       // Nomes só quando importam: selecionado, sob o mouse, ou quem acabou de negociar com você.
       const metLeft = (this.met.get(sid) ?? 0) - t;

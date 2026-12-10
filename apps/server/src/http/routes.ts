@@ -64,6 +64,7 @@ export function apiRouter(game: GameService, limiter: RateLimiter, opts: { trust
   })));
   r.get('/me/history', auth, h(async (req: AuthedRequest) => ({ history: await game.history(req.player.id, 24) })));
   r.put('/strategy', auth, h(async (req: AuthedRequest) => ({ strategy: await game.setStrategy(req.player.id, req.body?.strategy) })));
+  r.put('/cosmetics', auth, h(async (req: AuthedRequest) => game.setCosmetics(req.player.id, req.body?.fill, req.body?.stroke)));
   r.get('/presets', (_req, res) => { res.json({ presets: PRESETS }); });
   r.get('/rules', (_req, res) => {
     const c = game.config;

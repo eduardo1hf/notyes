@@ -8,3 +8,4 @@ export * from './world';
 export * from './protocol';
 export * from './strategy';
 export * from './names';
+export * from './cosmetics';
