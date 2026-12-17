@@ -2,7 +2,7 @@
   "name": "pacto",
   "private": true,
   "version": "0.1.0",
-  "description": "Pacto \u2014 jogo multiplayer .io de teoria dos jogos",
+  "description": "Notyes \u2014 jogo multiplayer .io de teoria dos jogos",
   "scripts": {
     "dev": "pnpm -r --parallel --filter @pacto/server --filter @pacto/client dev",
     "dev:server": "pnpm --filter @pacto/server dev",

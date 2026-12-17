@@ -1,4 +1,4 @@
-# Pacto — Simulações econômicas: conclusões e decisões
+# Notyes — Simulações econômicas: conclusões e decisões
 
 Todas as simulações usam o **mesmo motor** (`@pacto/core`) que roda no servidor. Para reproduzir: `pnpm sim` (≈ 4 min). O relatório completo gerado automaticamente está no fim deste documento.
 

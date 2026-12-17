@@ -1,4 +1,4 @@
-# 🤝 Pacto
+# 🤝 Notyes
 
 Jogo multiplayer de navegador, no estilo `.io`, sobre **confiança, traição, reputação e riqueza**. Você não controla o personagem: você **programa a estratégia** dele com blocos visuais, e ele vive sozinho num mundo 2D persistente, negociando com todos que encontra.
 

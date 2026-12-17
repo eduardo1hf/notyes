@@ -3,24 +3,36 @@ import { z } from 'zod';
 import { DEFAULT_CONFIG, PRESETS } from '@pacto/core';
 import { GameError, type GameService, type PlayerMeta } from '../game/service';
 import type { RateLimiter } from '../security/rateLimit';
+import { ipFrom } from '../security/ip';
 
 type AuthedRequest = Request & { player: PlayerMeta; token: string };
 
-export function clientIp(req: Request, trustProxy: boolean): string {
-  if (trustProxy) {
-    const xf = req.headers['x-forwarded-for'];
-    if (typeof xf === 'string' && xf) return xf.split(',')[0].trim();
-  }
-  return req.socket.remoteAddress ?? 'unknown';
+export function clientIp(req: Request, hops: number): string {
+  return ipFrom(req.headers['x-forwarded-for'], req.socket.remoteAddress, hops);
 }
 
 const credentials = z.object({ username: z.string().max(32), password: z.string().max(200) });
+const passwordChange = z.object({ current: z.string().max(200), next: z.string().max(200) });
 const allianceCreate = z.object({ name: z.string().max(40), open: z.boolean().optional() });
 const allianceAction = z.object({ playerId: z.string().max(64) });
 
-export function apiRouter(game: GameService, limiter: RateLimiter, opts: { trustProxy: boolean }) {
+export function apiRouter(game: GameService, limiter: RateLimiter, opts: { trustProxy: number }) {
   const r = express.Router();
   r.use(express.json({ limit: '32kb' }));
+
+  // Escritas só com JSON e, se o navegador mandar Origin, só da própria origem (defesa extra contra CSRF).
+  r.use((req, res, next) => {
+    if (req.method === 'GET' || req.method === 'HEAD') return next();
+    const origin = req.headers.origin;
+    if (origin) {
+      let host = '';
+      try { host = new URL(origin).host; } catch {}
+      if (host !== req.headers.host) return res.status(403).json({ error: 'Origem não permitida' });
+    }
+    if (req.method !== 'DELETE' && !String(req.headers['content-type'] ?? '').startsWith('application/json') && Number(req.headers['content-length'] ?? 0) > 0)
+      return res.status(415).json({ error: 'Envie JSON' });
+    next();
+  });
 
   // limite geral por IP
   r.use(async (req, res, next) => {
@@ -56,6 +68,11 @@ export function apiRouter(game: GameService, limiter: RateLimiter, opts: { trust
     return game.login(b.username, b.password, clientIp(req, opts.trustProxy));
   }));
   r.post('/auth/logout', auth, h(async (req: AuthedRequest) => { await game.logout(req.token); }));
+  r.post('/auth/logout-all', auth, h(async (req: AuthedRequest) => { await game.logoutEverywhere(req.player.id); }));
+  r.put('/auth/password', auth, h(async (req: AuthedRequest) => {
+    const b = passwordChange.parse(req.body);
+    return game.changePassword(req.player.id, b.current, b.next);
+  }));
 
   r.get('/me', auth, h(async (req: AuthedRequest) => ({
     player: game.publicMe(req.player.id),

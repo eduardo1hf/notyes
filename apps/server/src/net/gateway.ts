@@ -10,6 +10,7 @@ import type { RateLimiter } from '../security/rateLimit';
 interface Client {
   ws: WebSocket;
   player: PlayerMeta;
+  ip: string;
   view: { x: number; y: number; w: number; h: number };
   known: Set<number>;
   pendingNeg: NegotiationView[];
@@ -21,6 +22,8 @@ interface Client {
 const SNAPSHOT_HZ = 5;
 const MAX_MSG_BYTES = 2048;
 const MAX_MSGS_PER_SEC = 30;
+const MAX_CONN_PER_IP = 8;
+const MAX_CONN_PER_USER = 3;
 
 /**
  * Gateway WebSocket: autentica pelo token, envia snapshots compactos da área de interesse,
@@ -34,10 +37,22 @@ export class Gateway {
   private alliancesDirty = true;
 
   constructor(server: Server, private game: GameService, private limiter: RateLimiter, private ipOf: (req: IncomingMessage) => string) {
-    this.wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MSG_BYTES });
+    this.wss = new WebSocketServer({
+      server, path: '/ws', maxPayload: MAX_MSG_BYTES,
+      // O token vem no subprotocolo ("notyes, <token>"), nunca na URL: URLs acabam em logs de proxy.
+      handleProtocols: (protocols) => (protocols.has('notyes') ? 'notyes' : false),
+      verifyClient: (info: { origin?: string; req: IncomingMessage }) => {
+        if (!info.origin) return true; // clientes que não são navegador
+        try { return new URL(info.origin).host === info.req.headers.host; } catch { return false; }
+      },
+    });
     this.wss.on('connection', (ws, req) => void this.onConnection(ws, req));
     game.on('tick', (events: NegotiationEvent[]) => this.onTick(events));
     game.on('alliances', () => (this.alliancesDirty = true));
+    // Senha trocada ou "sair de todos os aparelhos": derruba as conexões abertas dessa conta.
+    game.on('sessions-revoked', (id: string) => {
+      for (const c of this.clients) if (c.player.id === id) c.ws.close(4001, 'auth');
+    });
     this.timer = setInterval(() => this.broadcast(), 1000 / SNAPSHOT_HZ);
   }
 
@@ -57,16 +72,27 @@ export class Gateway {
       ws.close(1008, 'rate');
       return;
     }
-    const url = new URL(req.url ?? '/', 'http://x');
-    const player = await this.game.authenticate(url.searchParams.get('token'));
+    const protos = String(req.headers['sec-websocket-protocol'] ?? '').split(',').map((s) => s.trim());
+    const token = protos.find((p) => p !== 'notyes') ?? '';
+    const player = await this.game.authenticate(token);
     if (!player) {
       ws.close(4001, 'auth');
+      return;
+    }
+    // No máximo algumas conexões simultâneas por IP e por conta.
+    let sameIp = 0, sameUser = 0;
+    for (const o of this.clients) {
+      if (o.ip === ip) sameIp++;
+      if (o.player.id === player.id) sameUser++;
+    }
+    if (sameIp >= MAX_CONN_PER_IP || sameUser >= MAX_CONN_PER_USER) {
+      ws.close(1008, 'limit');
       return;
     }
     const W = this.game.config.world;
     const agent = this.game.world.agents.get(player.id);
     const c: Client = {
-      ws, player, known: new Set(), pendingNeg: [], pendingMine: true, msgCount: 0, msgWindow: Date.now(),
+      ws, player, ip, known: new Set(), pendingNeg: [], pendingMine: true, msgCount: 0, msgWindow: Date.now(),
       view: { x: agent?.x ?? W.width / 2, y: agent?.y ?? W.height / 2, w: 1600, h: 1000 },
     };
     this.clients.add(c);

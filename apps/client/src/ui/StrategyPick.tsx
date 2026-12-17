@@ -27,7 +27,7 @@ export function StrategyPick({ name, custom, ready = true, onPick, onCustom, pau
   }, [i, ready, options.length, paused]);
   return (
     <div className="scene">
-      <div className="mark">Pacto</div>
+      <div className="mark">Notyes</div>
       <div className="scene-inner pick">
         <p className="line wr">Como {name} deve agir?</p>
         <ul className="choices wr" style={{ '--d': '.2s' } as React.CSSProperties}>

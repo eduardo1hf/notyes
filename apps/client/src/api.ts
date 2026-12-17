@@ -63,12 +63,16 @@ const localApi = {
   allianceAction: (id: string, action: 'approve' | 'reject' | 'kick', playerId: string) => L(() => local!.allianceDo(() => local!.world.alliances[action](id, local!.selfId, playerId))),
   leaveAlliance: () => L(() => local!.allianceDo(() => local!.world.alliances.leave(local!.selfId))),
   logout: () => L(() => ({})),
+  logoutAll: () => L(() => ({})),
+  changePassword: (_c: string, _n: string) => L(() => ({ token: 'local' })),
 };
 
 const remoteApi = {
   register: (username: string, password: string) => call<{ token: string; player: Me }>('POST', '/auth/register', { username, password }),
   login: (username: string, password: string) => call<{ token: string; player: Me }>('POST', '/auth/login', { username, password }),
   logout: () => call('POST', '/auth/logout'),
+  logoutAll: () => call('POST', '/auth/logout-all'),
+  changePassword: (current: string, next: string) => call<{ token: string }>('PUT', '/auth/password', { current, next }),
   me: () => call<{ player: Me; strategy: Strategy }>('GET', '/me'),
   history: () => call<{ history: { t: number; wealth: number }[] }>('GET', '/me/history'),
   saveStrategy: (strategy: Strategy) => call<{ strategy: Strategy }>('PUT', '/strategy', { strategy }),

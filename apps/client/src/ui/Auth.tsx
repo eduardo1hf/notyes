@@ -26,15 +26,15 @@ export function Auth({ onAuthed }: { onAuthed: (fresh: boolean) => void }) {
 
   return (
     <div className="scene">
-      <div className="mark">Pacto</div>
+      <div className="mark">Notyes</div>
       <div className="scene-inner">
         <Matrix />
         <p className="line wr" style={{ '--d': '2.1s' } as React.CSSProperties}>Você não joga. Você ensina alguém a jogar.</p>
         <form className="ask wr" style={{ '--d': '2.5s' } as React.CSSProperties} onSubmit={submit}>
           <label htmlFor="nm">{mode === 'register' ? 'Como você se chama?' : 'Seu nome'}</label>
-          <input id="nm" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" maxLength={16} required autoFocus spellCheck={false} />
-          <label htmlFor="pw">Senha</label>
-          <input id="pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={6} required />
+          <input id="nm" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" minLength={3} maxLength={16} required autoFocus spellCheck={false} />
+          <label htmlFor="pw">{mode === 'register' ? 'Crie uma senha (8 ou mais caracteres)' : 'Senha'}</label>
+          <input id="pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 8 : 1} maxLength={128} required />
           {error && <p className="err">{error}</p>}
           <div className="row">
             <button className="go on" disabled={busy}>{busy ? '…' : mode === 'login' ? 'entrar' : 'começar'}</button>

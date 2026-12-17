@@ -54,7 +54,7 @@ export function LocalStart() {
     );
   return (
     <div className="scene">
-      <div className="mark">Pacto</div>
+      <div className="mark">Notyes</div>
       <div className="scene-inner">
         <Matrix />
         <p className="line wr" style={{ '--d': '2.1s' } as React.CSSProperties}>Você não joga. Você ensina alguém a jogar.</p>

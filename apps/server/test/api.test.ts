@@ -23,7 +23,7 @@ describe('contas e identidade persistente', () => {
     const me = await t.req('GET', '/me', undefined, alice);
     expect(me.status).toBe(200);
     expect(me.body.player).toMatchObject({ username: 'alice', wealth: 10, seedLocked: true });
-    expect((await t.req('POST', '/auth/register', { username: 'ALICE', password: 'xxxxxx' })).status).toBe(409);
+    expect((await t.req('POST', '/auth/register', { username: 'ALICE', password: 'xxxxxxxx' })).status).toBe(409);
     expect((await t.req('POST', '/auth/login', { username: 'alice', password: 'errada' })).status).toBe(401);
     const ok = await t.req('POST', '/auth/login', { username: 'alice', password: 'segredo1' });
     expect(ok.status).toBe(200);
@@ -37,8 +37,8 @@ describe('contas e identidade persistente', () => {
 
   it('limita criação de contas por IP (anti-Sybil)', async () => {
     // limite padrão = 5 tentativas/hora: 3 no beforeAll + 1 duplicada acima (tentativas também contam)
-    expect((await t.req('POST', '/auth/register', { username: 'sybil1', password: 'segredo' })).status).toBe(200);
-    const blocked = await t.req('POST', '/auth/register', { username: 'sybil2', password: 'segredo' });
+    expect((await t.req('POST', '/auth/register', { username: 'sybil1', password: 'segredo00' })).status).toBe(200);
+    const blocked = await t.req('POST', '/auth/register', { username: 'sybil2', password: 'segredo00' });
     expect(blocked.status).toBe(429);
   });
 

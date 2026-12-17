@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   AllianceError, DEFAULT_CONFIG, World, cloneConfig, createRng, mergeConfig, presetById, validateStrategy,
   type GameConfig, type MyNegotiation, type NegotiationEvent, type Rng, type Strategy,
@@ -41,6 +41,8 @@ export interface ServiceOptions {
   bots?: number;
   adminUsernames?: string[];
   ipSalt?: string;
+  /** Teto de contas humanas (protege o servidor de registro em massa). */
+  maxPlayers?: number;
   persistEveryMs?: number;
   seed?: number;
   /** Desliga o laço automático (testes chamam `tick()` manualmente). */
@@ -49,6 +51,9 @@ export interface ServiceOptions {
 
 const RECENT_PER_PLAYER = 40;
 const SESSION_TTL_MS = 30 * 86400 * 1000;
+const RESERVED_NAMES = new Set(['admin', 'administrador', 'moderador', 'mod', 'notyes', 'sistema', 'system', 'suporte', 'você', 'voce', 'bot', 'root']);
+/** Hash válido de uma senha que ninguém conhece (aleatória a cada execução). */
+const DUMMY_HASH = 'scrypt$' + randomBytes(16).toString('base64') + '$' + randomBytes(64).toString('base64');
 const ANOMALY_WINDOW_SEC = 3600;
 
 export class GameService extends EventEmitter {
@@ -384,9 +389,14 @@ export class GameService extends EventEmitter {
   async register(username: string, password: string, ip: string) {
     if (!(await this.limiter.hit(`reg:${ip}`, this.config.antiAbuse.registrationsPerIpPerHour, 3600)))
       throw new GameError('Muitas contas criadas a partir desta rede. Tente mais tarde.', 429);
-    username = String(username ?? '').trim();
+    username = String(username ?? '').normalize('NFKC').trim();
     if (!USERNAME_RE.test(username)) throw new GameError('Nome: 3 a 16 letras, números ou _');
-    if (typeof password !== 'string' || password.length < 6 || password.length > 128) throw new GameError('Senha: 6 a 128 caracteres');
+    if (RESERVED_NAMES.has(username.toLowerCase())) throw new GameError('Este nome é reservado. Escolha outro.');
+    if (typeof password !== 'string' || password.length < 8 || password.length > 128) throw new GameError('Senha: 8 a 128 caracteres');
+    if (password.toLowerCase() === username.toLowerCase()) throw new GameError('A senha não pode ser igual ao nome');
+    let humans = 0;
+    for (const p of this.players.values()) if (!p.isBot) humans++;
+    if (humans >= (this.opts.maxPlayers ?? 5000)) throw new GameError('O mundo está cheio no momento. Tente mais tarde.', 503);
     const isAdmin = this.admins.has(username.toLowerCase());
     const row: PlayerRow = {
       id: randomUUID(), username, passwordHash: await hashPassword(password), isBot: false, isAdmin,
@@ -407,8 +417,13 @@ export class GameService extends EventEmitter {
 
   async login(username: string, password: string, ip: string) {
     if (!(await this.limiter.hit(`login:${ip}`, 20, 60))) throw new GameError('Muitas tentativas. Aguarde um minuto.', 429);
-    const row = await this.repo.findPlayerByUsername(String(username ?? ''));
-    if (!row || row.isBot || !(await verifyPassword(String(password ?? ''), row.passwordHash))) throw new GameError('Usuário ou senha incorretos', 401);
+    username = String(username ?? '').normalize('NFKC').trim().slice(0, 32);
+    // Trava por conta: no máximo 10 tentativas a cada 15 minutos, venha de onde vier (força bruta distribuída).
+    if (!(await this.limiter.hit(`loginu:${username.toLowerCase()}`, 10, 900))) throw new GameError('Muitas tentativas nesta conta. Aguarde 15 minutos.', 429);
+    const row = await this.repo.findPlayerByUsername(username);
+    // Sempre gasta o tempo de um scrypt, exista a conta ou não, para não revelar nomes pelo tempo de resposta.
+    const ok = await verifyPassword(String(password ?? ''), row && !row.isBot ? row.passwordHash : DUMMY_HASH);
+    if (!row || row.isBot || !ok) throw new GameError('Usuário ou senha incorretos', 401);
     const meta = this.players.get(row.id)!;
     meta.lastSeen = Date.now();
     if (this.admins.has(row.username.toLowerCase()) && !row.isAdmin) {
@@ -443,6 +458,27 @@ export class GameService extends EventEmitter {
     if (!token || token.length > 200) return null;
     const id = await this.repo.findSession(hashToken(token));
     return id ? this.players.get(id) ?? null : null;
+  }
+
+  /** Troca a senha: exige a atual, encerra TODAS as sessões e devolve um token novo. */
+  async changePassword(id: string, current: unknown, next: unknown) {
+    if (!(await this.limiter.hit('pw:' + id, 5, 900))) throw new GameError('Muitas tentativas. Aguarde 15 minutos.', 429);
+    const meta = this.players.get(id)!;
+    const row = await this.repo.findPlayerByUsername(meta.username);
+    if (!row || !(await verifyPassword(String(current ?? ''), row.passwordHash))) throw new GameError('Senha atual incorreta', 401);
+    if (typeof next !== 'string' || next.length < 8 || next.length > 128) throw new GameError('Nova senha: 8 a 128 caracteres');
+    if (next.toLowerCase() === meta.username.toLowerCase()) throw new GameError('A senha não pode ser igual ao nome');
+    await this.repo.setPassword(id, await hashPassword(next));
+    await this.repo.deleteSessionsOf(id);
+    await this.repo.audit('account.password', id, {});
+    this.emit('sessions-revoked', id);
+    return { token: await this.issueToken(id) };
+  }
+
+  /** Encerra todas as sessões da conta (todos os aparelhos). */
+  async logoutEverywhere(id: string) {
+    await this.repo.deleteSessionsOf(id);
+    this.emit('sessions-revoked', id);
   }
 
   async logout(token: string) {

@@ -1,3 +1,4 @@
+import 'pixi.js/unsafe-eval';
 import { Application, Container, Graphics, Sprite, Text, Texture, type FederatedPointerEvent } from 'pixi.js';
 import { FLAG_BOT, FLAG_SELF, agentRadius, unpackSkin, type NegotiationView } from '@pacto/core';
 import { store, type Entity } from '../store';
@@ -66,6 +67,8 @@ export class WorldRenderer {
   private hoverSid: number | null = null;
   /** Botão direito pressionado: o personagem segue o cursor. */
   private mouseSteer: { x: number; y: number } | null = null;
+  private touchSteer = false;
+  private holdTimer: number | undefined;
   /** Quem negociou comigo há pouco: o nome aparece por alguns segundos. */
   private met = new Map<number, number>();
 
@@ -158,6 +161,20 @@ export class WorldRenderer {
       return;
     }
     this.pointers.set(e.pointerId, { x: e.global.x, y: e.global.y });
+    if (e.pointerType === 'touch' && this.pointers.size === 1) {
+      // Dedo parado por 350 ms: o personagem passa a seguir o dedo.
+      const id = e.pointerId, sx = e.global.x, sy = e.global.y;
+      window.clearTimeout(this.holdTimer);
+      this.holdTimer = window.setTimeout(() => {
+        const p = this.pointers.get(id);
+        if (p && this.pointers.size === 1 && Math.hypot(p.x - sx, p.y - sy) < 12) {
+          this.mouseSteer = { x: p.x, y: p.y };
+          this.touchSteer = true;
+          this.dragStart = null;
+          this.followSelf();
+        }
+      }, 350);
+    }
     if (this.pointers.size === 1) this.dragStart = { x: e.global.x, y: e.global.y, cx: this.cam.x, cy: this.cam.y, moved: false };
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()];
@@ -195,6 +212,13 @@ export class WorldRenderer {
   };
 
   private onUp = (e: FederatedPointerEvent) => {
+    window.clearTimeout(this.holdTimer);
+    if (this.touchSteer) {
+      this.touchSteer = false;
+      this.mouseSteer = null;
+      this.pointers.delete(e.pointerId);
+      return;
+    }
     if (e.button === 2) {
       this.mouseSteer = null;
       return;

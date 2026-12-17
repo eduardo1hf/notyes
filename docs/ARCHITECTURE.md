@@ -1,6 +1,6 @@
-# Pacto — Arquitetura técnica
+# Notyes — Arquitetura técnica
 
-Pacto é um jogo multiplayer de navegador, no estilo dos jogos `.io`, em que cada jogador **programa a estratégia** de um personagem autônomo que circula por um mundo 2D persistente e negocia (coopera, trai ou recusa) com os personagens que encontra. A riqueza é pública; a reputação é individual e relativa a cada observador.
+Notyes é um jogo multiplayer de navegador, no estilo dos jogos `.io`, em que cada jogador **programa a estratégia** de um personagem autônomo que circula por um mundo 2D persistente e negocia (coopera, trai ou recusa) com os personagens que encontra. A riqueza é pública; a reputação é individual e relativa a cada observador.
 
 ## 1. Visão geral
 

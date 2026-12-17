@@ -1,4 +1,4 @@
--- Pacto: esquema inicial
+-- Notyes: esquema inicial
 CREATE TABLE IF NOT EXISTS players (
   id            TEXT PRIMARY KEY,
   username      TEXT NOT NULL,

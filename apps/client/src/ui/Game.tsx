@@ -7,7 +7,8 @@ import { WorldRenderer } from '../world/renderer';
 import { AdminPanel } from './AdminPanel';
 import { HowToPlay } from './HowToPlay';
 import { InspectCard, fmt, selectAgent } from './Panels';
-import { AlliancesScene, AppearanceScene, Leaderboard, StatsPie } from './Scenes';
+import { AccountScene, AlliancesScene, AppearanceScene, Leaderboard, StatsPie } from './Scenes';
+import { IS_LOCAL, setToken } from '../api';
 import { StrategyEditor } from './StrategyEditor';
 import { isMuted, setMuted } from '../world/sound';
 
@@ -24,6 +25,7 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
   const [alliances, setAlliances] = useState(false);
   const [mute, setMute] = useState(isMuted());
   const [look, setLook] = useState(false);
+  const [account, setAccount] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [following, setFollowing] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
@@ -125,6 +127,7 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
         <button onClick={() => setHelp(true)}>regras</button>
         <button onClick={() => { setMuted(!mute); setMute(!mute); }}>{mute ? 'sem som' : 'som'}</button>
         {me.isAdmin && <button onClick={() => setAdmin(true)}>admin</button>}
+        {!IS_LOCAL && <button onClick={() => setAccount(true)}>conta</button>}
         <button onClick={onLogout}>sair</button>
       </nav>
 
@@ -133,7 +136,7 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
       <StatsPie />
 
       {!connected && <div className="note">conectando…</div>}
-      {connected && hint && <div className="note">Você é o círculo azul. Ele anda e decide sozinho.{TOUCH ? '' : ' Para guiar, use WASD ou segure o botão direito do mouse.'}</div>}
+      {connected && hint && <div className="note">Você é o círculo azul. Ele anda e decide sozinho.{TOUCH ? ' Para guiar, segure o dedo na direção desejada.' : ' Para guiar, use WASD ou segure o botão direito do mouse.'}</div>}
       {connected && !hint && !following && <button className="note recenter" onClick={() => renderer.current?.followSelf()}>voltar para mim</button>}
 
       {selectedId && <InspectCard onClose={() => selectAgent(null)} />}
@@ -141,6 +144,7 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
 
       {alliances && <AlliancesScene onClose={() => setAlliances(false)} />}
       {look && <AppearanceScene onClose={() => setLook(false)} />}
+      {account && <AccountScene name={me.username} onClose={() => setAccount(false)} onToken={(t) => setToken(t)} onLogout={onLogout} />}
       {editing && (
         <StrategyEditor
           initial={strategy}

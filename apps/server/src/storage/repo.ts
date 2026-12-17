@@ -62,6 +62,8 @@ export interface Repository {
   createSession(tokenHash: string, playerId: string, expiresAt: number): Promise<void>;
   findSession(tokenHash: string): Promise<string | null>;
   deleteSession(tokenHash: string): Promise<void>;
+  deleteSessionsOf(playerId: string): Promise<void>;
+  setPassword(playerId: string, passwordHash: string): Promise<void>;
 
   loadRelations(): Promise<{ observer: string; target: string; memory: Memory }[]>;
   upsertRelations(rows: { observer: string; target: string; memory: Memory }[]): Promise<void>;

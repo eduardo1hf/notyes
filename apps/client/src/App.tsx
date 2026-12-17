@@ -40,7 +40,7 @@ function OnlineApp() {
     setSession(null);
   };
 
-  if (loading) return <div className="splash"><span>Pacto</span></div>;
+  if (loading) return <div className="splash"><span>Notyes</span></div>;
   if (!session) return <Auth onAuthed={(fresh) => { setNeedPick(fresh); load(); }} />;
   if (needPick)
     return (

@@ -21,7 +21,7 @@ export async function startApp(opts: { repo?: Repository; bots?: number; admin?:
     return { status: res.status, body: (await res.json().catch(() => ({}))) as any };
   };
   const ws = (token: string) => {
-    const sock = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${encodeURIComponent(token)}`);
+    const sock = new WebSocket(`ws://127.0.0.1:${port}/ws`, ['notyes', token]);
     const msgs: any[] = [];
     sock.on('message', (d) => msgs.push(JSON.parse(String(d))));
     const waitFor = (pred: (m: any) => boolean, ms = 4000) =>

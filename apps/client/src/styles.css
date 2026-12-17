@@ -459,3 +459,23 @@ input[type=checkbox], input[type=range] { accent-color: var(--blue); }
 .lb li { color: #b5b0ac; }
 .wealth { text-shadow: 0 0 6px #0c0c0c, 0 0 12px #0c0c0c; }
 .q { max-width: 380px; }
+
+/* ── regras e conta ── */
+.rules-scene { display: grid; gap: 18px; justify-items: center; }
+.pay { border-collapse: collapse; font-size: 22px; }
+.pay th { font-weight: 400; font-style: italic; font-size: 16px; padding: 6px 16px; }
+.pay td { padding: 10px 26px; text-align: center; }
+.pay tbody tr:first-child td { border-top: 1px solid var(--line-2); }
+.pay td:nth-child(2) { border-left: 1px solid var(--line-2); }
+.rules-list { margin: 0; padding-left: 22px; display: grid; gap: 10px; font-size: 17px; line-height: 1.5; max-width: 560px; }
+.rules-list li::marker { color: var(--muted); font-style: italic; }
+.acct { display: grid; gap: 10px; width: min(360px, 100%); justify-items: start; }
+.acct .line { font-size: 28px; margin: 0 0 10px; text-align: left; }
+.acct label { font-style: italic; color: var(--muted); font-size: 15px; }
+.acct input { width: 100%; background: transparent; border: none; border-bottom: 1px solid var(--line-2); padding: 6px 2px; font-size: 20px; }
+.acct input:focus { outline: none; border-bottom-color: var(--text); }
+.acct .row { display: flex; gap: 26px; flex-wrap: wrap; margin-top: 10px; }
+.okmsg { color: var(--coop); font-style: italic; margin: 0; font-size: 15px; }
+.ask input[type=password] { font-size: 20px; letter-spacing: .1em; }
+.ask label { text-align: center; }
+.world canvas { touch-action: none; }

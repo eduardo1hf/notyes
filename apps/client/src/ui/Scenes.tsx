@@ -161,3 +161,43 @@ export function AppearanceScene({ onClose }: { onClose: () => void }) {
     </div>
   );
 }
+
+/** Conta: trocar a senha e encerrar as sessões em outros aparelhos. */
+export function AccountScene({ name, onClose, onToken, onLogout }: { name: string; onClose: () => void; onToken: (t: string) => void; onLogout: () => void }) {
+  const [cur, setCur] = useState('');
+  const [next, setNext] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const change = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await api.changePassword(cur, next);
+      onToken(r.token);
+      setCur(''); setNext('');
+      setMsg({ ok: true, text: 'Senha trocada. Os outros aparelhos foram desconectados.' });
+    } catch (err: any) {
+      setMsg({ ok: false, text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="stage" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <button className="stage-close" onClick={onClose} aria-label="Fechar">×</button>
+      <form className="stage-inner acct" onSubmit={change}>
+        <p className="line">{name}</p>
+        <label htmlFor="pw-cur">Senha atual</label>
+        <input id="pw-cur" type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} required />
+        <label htmlFor="pw-new">Nova senha (8 ou mais caracteres)</label>
+        <input id="pw-new" type="password" autoComplete="new-password" minLength={8} maxLength={128} value={next} onChange={(e) => setNext(e.target.value)} required />
+        {msg && <p className={msg.ok ? 'okmsg' : 'err'}>{msg.text}</p>}
+        <div className="row">
+          <button className="go on" disabled={busy}>trocar senha</button>
+          <button type="button" className="go alt" onClick={async () => { try { await api.logoutAll(); } catch {} onLogout(); }}>sair de todos os aparelhos</button>
+        </div>
+      </form>
+    </div>
+  );
+}

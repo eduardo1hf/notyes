@@ -1,6 +1,6 @@
 import type { ClientMsg, ServerMsg } from '@pacto/core';
 import { store } from './store';
-import { IS_LOCAL } from './api';
+import { IS_LOCAL, getToken } from './api';
 import { local } from './local/localGame';
 
 /** Conexão WebSocket com reconexão automática (backoff exponencial). */
@@ -18,7 +18,7 @@ export class Connection {
       return;
     }
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(this.token)}`);
+    const ws = new WebSocket(`${proto}://${location.host}/ws`, ['notyes', this.token]); // token fora da URL
     this.ws = ws;
     ws.onopen = () => {
       this.retry = 0;
@@ -35,7 +35,16 @@ export class Connection {
       window.clearInterval(this.pingTimer);
       store.set({ connected: false });
       if (this.closed) return;
-      if (ev.code === 4001) return this.onAuthFail();
+      if (ev.code === 4001) {
+        // A sessão foi encerrada. Se a própria página acabou de trocar a senha, um token novo chega logo: espera e reconecta com ele.
+        setTimeout(() => {
+          if (this.closed) return;
+          const fresh = getToken();
+          if (fresh && fresh !== this.token) { this.token = fresh; this.connect(); }
+          else this.onAuthFail();
+        }, 1500);
+        return;
+      }
       const delay = Math.min(10000, 500 * 2 ** this.retry++);
       setTimeout(() => !this.closed && this.connect(), delay);
     };

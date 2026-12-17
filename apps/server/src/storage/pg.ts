@@ -124,6 +124,12 @@ export class PgRepository implements Repository {
     const r = await this.pool.query('SELECT player_id FROM sessions WHERE token_hash = $1 AND expires_at > now()', [tokenHash]);
     return r.rows[0]?.player_id ?? null;
   }
+  async deleteSessionsOf(playerId: string) {
+    await this.pool.query('DELETE FROM sessions WHERE player_id = $1', [playerId]);
+  }
+  async setPassword(playerId: string, passwordHash: string) {
+    await this.pool.query('UPDATE players SET password_hash = $2 WHERE id = $1', [playerId, passwordHash]);
+  }
   async deleteSession(tokenHash: string) {
     await this.pool.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash]);
   }

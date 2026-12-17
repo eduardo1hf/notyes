@@ -23,7 +23,7 @@ const all: Record<string, () => S.Report> = {
 };
 
 const selected = names.length ? names : Object.keys(all);
-let md = `# Pacto — Resultados das simulações econômicas\n\nGerado por \`pnpm sim\` em ${new Date().toISOString()} usando o mesmo motor (\`@pacto/core\`) do servidor.\n\n`;
+let md = `# Notyes — Resultados das simulações econômicas\n\nGerado por \`pnpm sim\` em ${new Date().toISOString()} usando o mesmo motor (\`@pacto/core\`) do servidor.\n\n`;
 md += `Parâmetros padrão: matriz R=${DEFAULT_CONFIG.economy.payoffs.R}, S=${DEFAULT_CONFIG.economy.payoffs.S}, T=${DEFAULT_CONFIG.economy.payoffs.T}, P=${DEFAULT_CONFIG.economy.payoffs.P}; depreciação ${(DEFAULT_CONFIG.economy.decayPerMinute * 100).toFixed(2)}%/min acima de ${DEFAULT_CONFIG.economy.decayFloor}; cooldown de par ${DEFAULT_CONFIG.world.pairCooldownSec}s; ${DEFAULT_CONFIG.economy.pairFreeMints} cooperações integrais por par/hora; semente bloqueada por ${DEFAULT_CONFIG.antiAbuse.seedUnlockMinutes} min e ${DEFAULT_CONFIG.antiAbuse.seedUnlockPartners} parceiros.\n\n`;
 const data: Record<string, unknown> = {};
 for (const n of selected) {

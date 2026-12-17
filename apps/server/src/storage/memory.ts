@@ -53,6 +53,13 @@ export class MemoryRepository implements Repository {
     const s = this.sessions.get(h);
     return s && s.expiresAt > Date.now() ? s.playerId : null;
   }
+  async deleteSessionsOf(playerId: string) {
+    for (const [h, s] of this.sessions) if (s.playerId === playerId) this.sessions.delete(h);
+  }
+  async setPassword(playerId: string, passwordHash: string) {
+    const p = this.players.get(playerId);
+    if (p) p.passwordHash = passwordHash;
+  }
   async deleteSession(h: string) {
     this.sessions.delete(h);
   }

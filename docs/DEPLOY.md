@@ -1,4 +1,4 @@
-# Pacto — Instalação, execução e publicação
+# Notyes — Instalação, execução e publicação
 
 ## Requisitos
 
@@ -80,7 +80,8 @@ location / {
 | `BOTS` | 100 | Quantidade de bots que habitam o mundo |
 | `ADMIN_USERNAMES` | — | Nomes (separados por vírgula) que viram administradores |
 | `IP_SALT` | `pacto-dev-salt` | Sal para guardar IPs apenas como hash na auditoria. **Troque em produção** |
-| `TRUST_PROXY` | 0 | `1` atrás de proxy reverso |
+| `TRUST_PROXY` | 0 | número de proxies confiáveis na frente (`1` no Railway ou atrás de um Caddy/Nginx) |
+| `MAX_PLAYERS` | 5000 | teto de contas humanas |
 | `CLIENT_DIST` | `apps/client/dist` | Pasta do cliente compilado servida pelo servidor |
 
 ## 5. Publicação em plataformas
@@ -93,9 +94,9 @@ location / {
 
 O repositório já traz `railway.json`: o Railway constrói pelo `Dockerfile` e confere a saúde em `/api/health`.
 
-1. No Railway: **New Project → Deploy from GitHub repo** e escolha o repositório do Pacto.
+1. No Railway: **New Project → Deploy from GitHub repo** e escolha o repositório do Notyes.
 2. No mesmo projeto: **New → Database → PostgreSQL**. (Opcional: **Redis**, para limites de taxa compartilhados.)
-3. No serviço do Pacto, aba **Variables**:
+3. No serviço do Notyes, aba **Variables**:
    - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`
    - `TRUST_PROXY` = `1` (o Railway fica na frente como proxy; sem isso todos teriam o mesmo IP nos limites anti-abuso)
    - `IP_SALT` = um texto aleatório longo
