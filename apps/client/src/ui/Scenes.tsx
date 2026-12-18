@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BOT_COLORS, DEFAULT_PLAYER_SKIN, PLAYER_FILL, darken, unpackSkin } from '@pacto/core';
-import { api } from '../api';
+import { api, type Me } from '../api';
 import { store, useGame } from '../store';
 import { AlliancesPanel, fmt } from './Panels';
 
@@ -158,6 +158,45 @@ export function AppearanceScene({ onClose }: { onClose: () => void }) {
           <button className="go on" onClick={apply}>aplicar</button>
         </footer>
       </div>
+    </div>
+  );
+}
+
+/** Visitante: cria nome e senha para guardar o mesmo personagem; ou sai sabendo que vai perdê-lo. */
+export function LinkScene({ name, leaving, onClose, onLinked, onLogout }: { name: string; leaving: boolean; onClose: () => void; onLinked: (me: Me) => void; onLogout: () => void }) {
+  const [user, setUser] = useState('');
+  const [pw, setPw] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const link = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await api.link(user, pw);
+      onLinked(r.player);
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="stage" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <button className="stage-close" onClick={onClose} aria-label="Fechar">×</button>
+      <form className="stage-inner acct" onSubmit={link}>
+        <p className="line">{leaving ? 'Se sair agora, este personagem se perde.' : 'Guarde este personagem.'}</p>
+        <p className="fine">Você está jogando como {name}, sem cadastro. Crie um nome e uma senha: a riqueza, a reputação e as alianças continuam as mesmas.</p>
+        <label htmlFor="lk-nm">Nome</label>
+        <input id="lk-nm" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" minLength={3} maxLength={16} required autoFocus spellCheck={false} />
+        <label htmlFor="lk-pw">Senha (8 ou mais caracteres)</label>
+        <input id="lk-pw" type="password" autoComplete="new-password" minLength={8} maxLength={128} value={pw} onChange={(e) => setPw(e.target.value)} required />
+        {err && <p className="err">{err}</p>}
+        <div className="row">
+          <button className="go on" disabled={busy}>{busy ? '…' : 'criar conta'}</button>
+          {leaving && <button type="button" className="go alt" onClick={onLogout}>sair mesmo assim</button>}
+        </div>
+      </form>
     </div>
   );
 }

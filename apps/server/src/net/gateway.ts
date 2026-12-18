@@ -53,6 +53,11 @@ export class Gateway {
     game.on('sessions-revoked', (id: string) => {
       for (const c of this.clients) if (c.player.id === id) c.ws.close(4001, 'auth');
     });
+    // Visitante virou conta: reenvia o nome novo a quem já conhecia o personagem.
+    game.on('renamed', (id: string) => {
+      const sid = game.players.get(id)?.sid;
+      if (sid !== undefined) for (const c of this.clients) c.known.delete(sid);
+    });
     this.timer = setInterval(() => this.broadcast(), 1000 / SNAPSHOT_HZ);
   }
 

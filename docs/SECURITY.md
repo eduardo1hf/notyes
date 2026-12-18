@@ -55,3 +55,10 @@ Revisão feita antes da abertura ao público. Cada item diz o risco, o que o có
 - Recuperação de senha (exige e-mail; hoje não se coleta e-mail nenhum).
 - Segundo fator para administradores.
 - Executar Python de jogadores no servidor (precisa de processo isolado com limite de CPU e memória).
+
+## Entrada sem cadastro (visitante)
+
+- `POST /api/auth/guest` cria um personagem `visitante_NNNNNN` com a marca `!guest` no lugar do hash de senha. Como não é um hash válido, ninguém faz login por senha nessa conta: o acesso é só pelo token guardado no navegador.
+- Limite por rede: o dobro de `registrationsPerIpPerHour` por hora. Visitantes contam no teto `MAX_PLAYERS` e começam com a mesma trava anti-Sybil (`seedLocked`) das contas novas.
+- `POST /api/auth/link` (autenticado) só funciona em conta de visitante: valida nome e senha como no cadastro, troca o nome e grava o hash scrypt. O personagem é o mesmo (id, riqueza, reputação, alianças). Contas já cadastradas recebem 400, então a rota não serve para trocar nome ou senha sem a senha atual.
+- O prefixo `visitante_` é reservado no cadastro.

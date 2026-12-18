@@ -479,3 +479,8 @@ input[type=checkbox], input[type=range] { accent-color: var(--blue); }
 .ask input[type=password] { font-size: 20px; letter-spacing: .1em; }
 .ask label { text-align: center; }
 .world canvas { touch-action: none; }
+
+/* entrada sem cadastro */
+.go.big { font-size: 26px; }
+.fine { color: var(--muted); font-size: 14px; font-style: italic; max-width: 34em; margin: 6px 0 0; }
+.menu button.hot { color: var(--yellow, #ffd54a); }

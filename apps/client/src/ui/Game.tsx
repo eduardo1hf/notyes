@@ -7,7 +7,7 @@ import { WorldRenderer } from '../world/renderer';
 import { AdminPanel } from './AdminPanel';
 import { HowToPlay } from './HowToPlay';
 import { InspectCard, fmt, selectAgent } from './Panels';
-import { AccountScene, AlliancesScene, AppearanceScene, Leaderboard, StatsPie } from './Scenes';
+import { AccountScene, LinkScene, AlliancesScene, AppearanceScene, Leaderboard, StatsPie } from './Scenes';
 import { IS_LOCAL, setToken } from '../api';
 import { StrategyEditor } from './StrategyEditor';
 import { isMuted, setMuted } from '../world/sound';
@@ -15,7 +15,7 @@ import { isMuted, setMuted } from '../world/sound';
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
 
 /** O jogo: o mundo em tela cheia, um número (sua riqueza) e quatro palavras. Nada mais fixo na tela. */
-export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: Me; strategy: Strategy; token: string; onLogout: () => void }) {
+export function Game({ me, strategy: initialStrategy, token, onLogout, onMe }: { me: Me; strategy: Strategy; token: string; onLogout: () => void; onMe?: (me: Me) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<WorldRenderer | null>(null);
   const conn = useRef<Connection | null>(null);
@@ -26,6 +26,7 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
   const [mute, setMute] = useState(isMuted());
   const [look, setLook] = useState(false);
   const [account, setAccount] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [admin, setAdmin] = useState(false);
   const [following, setFollowing] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
@@ -127,8 +128,8 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
         <button onClick={() => setHelp(true)}>regras</button>
         <button onClick={() => { setMuted(!mute); setMute(!mute); }}>{mute ? 'sem som' : 'som'}</button>
         {me.isAdmin && <button onClick={() => setAdmin(true)}>admin</button>}
-        {!IS_LOCAL && <button onClick={() => setAccount(true)}>conta</button>}
-        <button onClick={onLogout}>sair</button>
+        {!IS_LOCAL && <button className={me.guest ? 'hot' : undefined} onClick={() => setAccount(true)}>{me.guest ? 'criar conta' : 'conta'}</button>}
+        <button onClick={() => (me.guest ? setLeaving(true) : onLogout())}>sair</button>
       </nav>
 
       <Leaderboard onSelect={select} />
@@ -144,7 +145,8 @@ export function Game({ me, strategy: initialStrategy, token, onLogout }: { me: M
 
       {alliances && <AlliancesScene onClose={() => setAlliances(false)} />}
       {look && <AppearanceScene onClose={() => setLook(false)} />}
-      {account && <AccountScene name={me.username} onClose={() => setAccount(false)} onToken={(t) => setToken(t)} onLogout={onLogout} />}
+      {(account || leaving) && me.guest && <LinkScene name={me.username} leaving={leaving} onClose={() => { setAccount(false); setLeaving(false); }} onLinked={(m) => { setAccount(false); setLeaving(false); onMe?.(m); }} onLogout={onLogout} />}
+      {account && !me.guest && <AccountScene name={me.username} onClose={() => setAccount(false)} onToken={(t) => setToken(t)} onLogout={onLogout} />}
       {editing && (
         <StrategyEditor
           initial={strategy}

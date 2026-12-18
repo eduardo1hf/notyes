@@ -63,6 +63,11 @@ export function apiRouter(game: GameService, limiter: RateLimiter, opts: { trust
     const b = credentials.parse(req.body);
     return game.register(b.username, b.password, clientIp(req, opts.trustProxy));
   }));
+  r.post('/auth/guest', h(async (req) => game.guest(clientIp(req, opts.trustProxy))));
+  r.post('/auth/link', auth, h(async (req: AuthedRequest) => {
+    const b = credentials.parse(req.body);
+    return game.link(req.player.id, b.username, b.password, clientIp(req, opts.trustProxy));
+  }));
   r.post('/auth/login', h(async (req) => {
     const b = credentials.parse(req.body);
     return game.login(b.username, b.password, clientIp(req, opts.trustProxy));

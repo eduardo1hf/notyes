@@ -127,6 +127,14 @@ export class PgRepository implements Repository {
   async deleteSessionsOf(playerId: string) {
     await this.pool.query('DELETE FROM sessions WHERE player_id = $1', [playerId]);
   }
+  async claimAccount(playerId: string, username: string, passwordHash: string) {
+    try {
+      await this.pool.query('UPDATE players SET username = $2, password_hash = $3 WHERE id = $1', [playerId, username, passwordHash]);
+    } catch (e: any) {
+      if (e.code === '23505') throw new DuplicateError('username');
+      throw e;
+    }
+  }
   async setPassword(playerId: string, passwordHash: string) {
     await this.pool.query('UPDATE players SET password_hash = $2 WHERE id = $1', [playerId, passwordHash]);
   }

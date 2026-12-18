@@ -56,6 +56,11 @@ export class MemoryRepository implements Repository {
   async deleteSessionsOf(playerId: string) {
     for (const [h, s] of this.sessions) if (s.playerId === playerId) this.sessions.delete(h);
   }
+  async claimAccount(playerId: string, username: string, passwordHash: string) {
+    for (const o of this.players.values()) if (o.id !== playerId && o.username.toLowerCase() === username.toLowerCase()) throw new DuplicateError('username');
+    const p = this.players.get(playerId);
+    if (p) { p.username = username; p.passwordHash = passwordHash; }
+  }
   async setPassword(playerId: string, passwordHash: string) {
     const p = this.players.get(playerId);
     if (p) p.passwordHash = passwordHash;

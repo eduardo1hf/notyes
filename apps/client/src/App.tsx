@@ -63,5 +63,5 @@ function OnlineApp() {
         )}
       </>
     );
-  return <Game key={session.token} me={session.me} strategy={session.strategy} token={session.token} onLogout={logout} />;
+  return <Game key={session.token} me={session.me} strategy={session.strategy} token={session.token} onLogout={logout} onMe={(me) => setSession({ ...session, me })} />;
 }

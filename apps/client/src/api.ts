@@ -35,6 +35,7 @@ export interface Me {
   seedLocked: boolean;
   allianceId: string | null;
   createdAt: number;
+  guest?: boolean;
 }
 
 export interface AllianceFull {
@@ -70,6 +71,8 @@ const localApi = {
 const remoteApi = {
   register: (username: string, password: string) => call<{ token: string; player: Me }>('POST', '/auth/register', { username, password }),
   login: (username: string, password: string) => call<{ token: string; player: Me }>('POST', '/auth/login', { username, password }),
+  guest: () => call<{ token: string; player: Me }>('POST', '/auth/guest', {}),
+  link: (username: string, password: string) => call<{ player: Me }>('POST', '/auth/link', { username, password }),
   logout: () => call('POST', '/auth/logout'),
   logoutAll: () => call('POST', '/auth/logout-all'),
   changePassword: (current: string, next: string) => call<{ token: string }>('PUT', '/auth/password', { current, next }),

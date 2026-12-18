@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import {
   AllianceError, DEFAULT_CONFIG, World, cloneConfig, createRng, mergeConfig, presetById, validateStrategy,
   type GameConfig, type MyNegotiation, type NegotiationEvent, type Rng, type Strategy,
@@ -32,6 +32,8 @@ export interface PlayerMeta {
   frozen: boolean;
   stats: PlayerRow['stats'];
   skin: number;
+  /** Entrou sem cadastro: ainda não tem nome próprio nem senha. */
+  guest: boolean;
 }
 
 export interface ServiceOptions {
@@ -55,6 +57,9 @@ const RESERVED_NAMES = new Set(['admin', 'administrador', 'moderador', 'mod', 'n
 /** Hash válido de uma senha que ninguém conhece (aleatória a cada execução). */
 const DUMMY_HASH = 'scrypt$' + randomBytes(16).toString('base64') + '$' + randomBytes(64).toString('base64');
 const ANOMALY_WINDOW_SEC = 3600;
+/** Marca de conta de visitante: não é um hash válido, então ninguém consegue fazer login nela. */
+const GUEST_HASH = '!guest';
+const GUEST_PREFIX = 'visitante_';
 
 export class GameService extends EventEmitter {
   world!: World;
@@ -137,6 +142,7 @@ export class GameService extends EventEmitter {
       id: r.id, username: r.username, isBot: r.isBot, isAdmin: r.isAdmin || this.admins.has(r.username.toLowerCase()),
       createdAt: r.createdAt, lastSeen: r.lastSeen, sid: this.nextSid++, strategy, presetTag: '',
       wealth: r.wealth, seedLocked: r.seedLocked, frozen: r.frozen, stats: { ...r.stats }, skin: r.cosmetics?.skin ?? (r.isBot ? 0 : DEFAULT_PLAYER_SKIN),
+      guest: !r.isBot && r.passwordHash === GUEST_HASH,
     };
     this.players.set(meta.id, meta);
     this.bySid.set(meta.sid, meta.id);
@@ -386,17 +392,79 @@ export class GameService extends EventEmitter {
 
   // ───────────────────────── contas ─────────────────────────
 
-  async register(username: string, password: string, ip: string) {
-    if (!(await this.limiter.hit(`reg:${ip}`, this.config.antiAbuse.registrationsPerIpPerHour, 3600)))
-      throw new GameError('Muitas contas criadas a partir desta rede. Tente mais tarde.', 429);
-    username = String(username ?? '').normalize('NFKC').trim();
-    if (!USERNAME_RE.test(username)) throw new GameError('Nome: 3 a 16 letras, números ou _');
-    if (RESERVED_NAMES.has(username.toLowerCase())) throw new GameError('Este nome é reservado. Escolha outro.');
+  /** Valida nome e senha de uma conta nova e devolve o nome normalizado. */
+  private checkCredentials(username: unknown, password: unknown): string {
+    const name = String(username ?? '').normalize('NFKC').trim();
+    if (!USERNAME_RE.test(name)) throw new GameError('Nome: 3 a 16 letras, números ou _');
+    const low = name.toLowerCase();
+    if (RESERVED_NAMES.has(low) || low.startsWith(GUEST_PREFIX)) throw new GameError('Este nome é reservado. Escolha outro.');
     if (typeof password !== 'string' || password.length < 8 || password.length > 128) throw new GameError('Senha: 8 a 128 caracteres');
-    if (password.toLowerCase() === username.toLowerCase()) throw new GameError('A senha não pode ser igual ao nome');
+    if (password.toLowerCase() === low) throw new GameError('A senha não pode ser igual ao nome');
+    return name;
+  }
+
+  private checkRoom() {
     let humans = 0;
     for (const p of this.players.values()) if (!p.isBot) humans++;
     if (humans >= (this.opts.maxPlayers ?? 5000)) throw new GameError('O mundo está cheio no momento. Tente mais tarde.', 503);
+  }
+
+  /** Entra sem cadastro: cria um personagem de visitante, preso a este navegador pelo token. */
+  async guest(ip: string) {
+    if (!(await this.limiter.hit(`guest:${ip}`, this.config.antiAbuse.registrationsPerIpPerHour * 2, 3600)))
+      throw new GameError('Muitos visitantes criados a partir desta rede. Tente mais tarde ou crie uma conta.', 429);
+    this.checkRoom();
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const row: PlayerRow = {
+        id: randomUUID(), username: GUEST_PREFIX + String(randomInt(100000, 1000000)), passwordHash: GUEST_HASH, isBot: false, isAdmin: false,
+        wealth: this.config.economy.startingWealth, seedLocked: true, frozen: false, stats: { coop: 0, defect: 0, refuse: 0, negotiations: 0 },
+        cosmetics: { skin: DEFAULT_PLAYER_SKIN }, createdAt: Date.now(), lastSeen: Date.now(), strategy: presetById('tit-for-tat')!.strategy,
+      };
+      try {
+        await this.repo.createPlayer(row);
+      } catch (e) {
+        if (e instanceof DuplicateError) continue;
+        throw e;
+      }
+      const meta = this.registerMeta(row);
+      this.activate(meta);
+      await this.repo.audit('account.guest', row.id, { ipHash: hashIp(ip, this.opts.ipSalt ?? '') });
+      return { token: await this.issueToken(row.id), player: this.publicMe(row.id) };
+    }
+    throw new GameError('Não foi possível entrar agora. Tente de novo.', 503);
+  }
+
+  /** Visitante cria nome e senha: o mesmo personagem (riqueza, reputação, alianças) passa a ser uma conta. */
+  async link(id: string, username: unknown, password: unknown, ip: string) {
+    const meta = this.players.get(id)!;
+    if (!meta.guest) throw new GameError('Esta conta já tem cadastro');
+    if (!(await this.limiter.hit(`link:${id}`, 10, 900))) throw new GameError('Muitas tentativas. Aguarde alguns minutos.', 429);
+    const name = this.checkCredentials(username, password);
+    try {
+      await this.repo.claimAccount(id, name, await hashPassword(password as string));
+    } catch (e) {
+      if (e instanceof DuplicateError) throw new GameError('Este nome já está em uso', 409);
+      throw e;
+    }
+    meta.username = name;
+    meta.guest = false;
+    const a = this.world.agents.get(id);
+    if (a) a.name = name;
+    if (this.admins.has(name.toLowerCase())) {
+      meta.isAdmin = true;
+      await this.repo.setAdmin(id, true);
+    }
+    for (const row of this.leaderboard) if (row.id === id) row.name = name;
+    await this.repo.audit('account.link', id, { ipHash: hashIp(ip, this.opts.ipSalt ?? '') });
+    this.emit('renamed', id);
+    return { player: this.publicMe(id) };
+  }
+
+  async register(username: string, password: string, ip: string) {
+    if (!(await this.limiter.hit(`reg:${ip}`, this.config.antiAbuse.registrationsPerIpPerHour, 3600)))
+      throw new GameError('Muitas contas criadas a partir desta rede. Tente mais tarde.', 429);
+    username = this.checkCredentials(username, password);
+    this.checkRoom();
     const isAdmin = this.admins.has(username.toLowerCase());
     const row: PlayerRow = {
       id: randomUUID(), username, passwordHash: await hashPassword(password), isBot: false, isAdmin,
@@ -464,6 +532,7 @@ export class GameService extends EventEmitter {
   async changePassword(id: string, current: unknown, next: unknown) {
     if (!(await this.limiter.hit('pw:' + id, 5, 900))) throw new GameError('Muitas tentativas. Aguarde 15 minutos.', 429);
     const meta = this.players.get(id)!;
+    if (meta.guest) throw new GameError('Crie sua conta antes de trocar a senha');
     const row = await this.repo.findPlayerByUsername(meta.username);
     if (!row || !(await verifyPassword(String(current ?? ''), row.passwordHash))) throw new GameError('Senha atual incorreta', 401);
     if (typeof next !== 'string' || next.length < 8 || next.length > 128) throw new GameError('Nova senha: 8 a 128 caracteres');
@@ -501,7 +570,7 @@ export class GameService extends EventEmitter {
     return {
       id: p.id, username: p.username, isAdmin: p.isAdmin, sid: p.sid,
       wealth: a?.wealth ?? p.wealth, rank: this.rankOf.get(id) ?? null, seedLocked: a?.seedLocked ?? p.seedLocked,
-      allianceId: this.world.alliances.of(id), createdAt: p.createdAt, skin: p.skin,
+      allianceId: this.world.alliances.of(id), createdAt: p.createdAt, skin: p.skin, guest: p.guest,
     };
   }
 

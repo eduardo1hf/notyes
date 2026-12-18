@@ -64,6 +64,8 @@ export interface Repository {
   deleteSession(tokenHash: string): Promise<void>;
   deleteSessionsOf(playerId: string): Promise<void>;
   setPassword(playerId: string, passwordHash: string): Promise<void>;
+  /** Dá nome e senha a uma conta de visitante. Lança DuplicateError se o nome já existe. */
+  claimAccount(playerId: string, username: string, passwordHash: string): Promise<void>;
 
   loadRelations(): Promise<{ observer: string; target: string; memory: Memory }[]>;
   upsertRelations(rows: { observer: string; target: string; memory: Memory }[]): Promise<void>;
